@@ -1,0 +1,6 @@
+{
+  "decision": "CONTINUE",
+  "reason": "NEED_NEXT",
+  "detail": "metrics improved or incomplete, continue evolution",
+  "ok": true
+}

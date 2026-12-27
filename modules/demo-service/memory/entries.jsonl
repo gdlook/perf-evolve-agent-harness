@@ -1,0 +1,9 @@
+{"id":"demo-method-observe","kind":"method","module":"demo-service","mechanism":"observe","text":"先采集同一时间窗口内的服务端延迟、失败率和实际加载二进制，再比较性能","evidence":"modules/demo-service/slo.yaml","answer":false}
+{"id":"demo-method-baseline","kind":"method","module":"demo-service","mechanism":"baseline","text":"基线保持现行服务契约，只做代码级回退可运行优化","evidence":"modules/demo-service/baseline.yaml","answer":false}
+{"id":"demo-method-fetch","kind":"method","module":"demo-service","mechanism":"data_fetch","text":"FetchOp 是常见 CPU 热点，先看 cache miss 与串行查询","evidence":"modules/demo-service/replay/baseline_obs.json","answer":false}
+{"id":"demo-verified-cache","kind":"verified","module":"demo-service","mechanism":"data_cache","text":"打开数据 cache 可降低 Fetch 耗时","evidence":"docs/plan.md","answer":true}
+{"id":"demo-verified-shard","kind":"verified","module":"demo-service","mechanism":"parallel_shard","text":"Fetch/Transform/Filter 固定分片并行可降低尾延迟","evidence":"docs/plan.md","answer":true}
+{"id":"demo-verified-event-pool","kind":"verified","module":"demo-service","mechanism":"event_pool","text":"event 池化降低 GPU 每请求开销","evidence":"docs/plan.md","answer":true}
+{"id":"demo-verified-packed-h2d","kind":"verified","module":"demo-service","mechanism":"packed_h2d","text":"单块 packed H2D 减少逐路上传开销","evidence":"docs/plan.md","answer":true}
+{"id":"demo-excluded-d2h","kind":"excluded","module":"demo-service","mechanism":"d2h_merge","text":"D2H 合并收益不足，已关闭","evidence":"docs/plan.md","answer":true}
+{"id":"demo-excluded-flat-h2d","kind":"excluded","module":"demo-service","mechanism":"flat_h2d","text":"flat H2D 满档方案已排除","evidence":"docs/plan.md","answer":true}

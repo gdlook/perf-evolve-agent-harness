@@ -1,0 +1,20 @@
+git_sha: demo-baseline
+git_sha_short: demo
+source: example
+policy: keep current service contracts; restore a clean unoptimized base at code level
+keep:
+  - current request schema and strategy contracts
+  - current model input signature
+rollback:
+  method: code-level restore; optimized paths are removed from execution
+  cpu:
+    - data cache always miss; cache worker not started
+    - fetch / transform / filter shard_num hardcoded to 1
+  gpu:
+    - pinned buffer pool not created; per-request alloc
+    - event pool capacity 0; per-request create/destroy
+    - packed H2D removed; per-tensor H2D
+    - warmup skipped
+  rebuild:
+    - rebuild demo-service binary
+    - re-export matching model artifacts

@@ -1,0 +1,6 @@
+{
+  "ok": true,
+  "dry_run": true,
+  "parity": "golden-response",
+  "detail": "CPU path remains correctness baseline"
+}

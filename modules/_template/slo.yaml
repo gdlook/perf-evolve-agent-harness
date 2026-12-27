@@ -1,0 +1,4 @@
+# Fill module SLO. Example:
+# qps: 1000
+# p99_ms: 10
+# success_rate: 0.9999

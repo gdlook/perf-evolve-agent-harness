@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+import os
+import sys
+
+import yaml
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(__file__))
+
+from common import module_root, read_json, write_json
+from framework.workflow.gates import evaluate_gate
+
+with open(os.path.join(module_root(), "slo.yaml"), encoding="utf-8") as fh:
+    slo = yaml.safe_load(fh) or {}
+func = read_json("func.json")
+effect = read_json("effect.json")
+bench = read_json("bench.json")
+baseline = {"p99_ms": 12.4, "qps": 800, "success_rate": 0.999}
+verdict = evaluate_gate(
+    slo=slo,
+    baseline=baseline,
+    current=bench,
+    func_ok=bool(func.get("ok")),
+    effect_checked=bool(effect.get("checked")),
+)
+verdict["ok"] = verdict["decision"] in ("PASS", "CONTINUE")
+write_json("verdict.json", verdict)
+if not verdict["ok"]:
+    raise SystemExit(2)

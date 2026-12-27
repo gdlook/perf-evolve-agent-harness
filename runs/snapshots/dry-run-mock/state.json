@@ -1,0 +1,100 @@
+{
+  "module": "_mock",
+  "step": "digest",
+  "status": "completed",
+  "steps_done": {
+    "restore_env": {
+      "path": "env.json",
+      "summary": "ok"
+    },
+    "observe": {
+      "path": "obs/summary.json",
+      "summary": "ok"
+    },
+    "diagnose": {
+      "path": "diagnosis.json",
+      "summary": "ok"
+    },
+    "plan": {
+      "path": "plan.json",
+      "summary": "ok"
+    },
+    "implement": {
+      "path": "diff.patch",
+      "summary": "ok"
+    },
+    "verify_effect": {
+      "path": "effect.json",
+      "summary": "ok"
+    },
+    "verify_func": {
+      "path": "func.json",
+      "summary": "ok"
+    },
+    "bench": {
+      "path": "bench.json",
+      "summary": "ok"
+    },
+    "gate_and_decide": {
+      "path": "verdict.json",
+      "summary": "ok"
+    },
+    "digest": {
+      "path": "digest.json",
+      "summary": "ok"
+    }
+  },
+  "history": [
+    {
+      "event": "step_done",
+      "step": "restore_env",
+      "path": "env.json"
+    },
+    {
+      "event": "step_done",
+      "step": "observe",
+      "path": "obs/summary.json"
+    },
+    {
+      "event": "step_done",
+      "step": "diagnose",
+      "path": "diagnosis.json"
+    },
+    {
+      "event": "step_done",
+      "step": "plan",
+      "path": "plan.json"
+    },
+    {
+      "event": "step_done",
+      "step": "implement",
+      "path": "diff.patch"
+    },
+    {
+      "event": "step_done",
+      "step": "verify_effect",
+      "path": "effect.json"
+    },
+    {
+      "event": "step_done",
+      "step": "verify_func",
+      "path": "func.json"
+    },
+    {
+      "event": "step_done",
+      "step": "bench",
+      "path": "bench.json"
+    },
+    {
+      "event": "step_done",
+      "step": "gate_and_decide",
+      "path": "verdict.json"
+    },
+    {
+      "event": "step_done",
+      "step": "digest",
+      "path": "digest.json"
+    }
+  ],
+  "baseline_ref": {}
+}

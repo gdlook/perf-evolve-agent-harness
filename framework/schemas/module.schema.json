@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["name"],
+  "properties": {
+    "name": {"type": "string", "minLength": 1},
+    "code_root": {"type": "string"},
+    "service": {"type": "string"},
+    "commands": {"type": "string"},
+    "slo": {"type": "string"},
+    "baseline": {"type": "string"},
+    "steps": {
+      "type": "array",
+      "items": {"type": "string"},
+      "minItems": 1
+    },
+    "runtime": {"type": "object"}
+  }
+}

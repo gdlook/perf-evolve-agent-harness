@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "dry_run": true,
+  "p99_ms": 12.4,
+  "qps": 800,
+  "success_rate": 0.999,
+  "hotspot": "FetchOp",
+  "summary": "cache miss high, fetch not sharded, packed h2d absent"
+}

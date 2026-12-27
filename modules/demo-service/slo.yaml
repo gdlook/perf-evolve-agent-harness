@@ -1,0 +1,7 @@
+hardware: generic-gpu
+gpu_count: 1
+qps: 1000
+p99_ms: 10
+success_rate: 0.999
+latency_source: server_latency
+notes: 同一时间窗口内的服务端延迟与失败率；不用分钟 p99 冒充全窗 P99。

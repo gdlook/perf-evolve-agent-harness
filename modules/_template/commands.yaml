@@ -1,0 +1,32 @@
+commands:
+  restore_env:
+    command: ["bash", "scripts/restore_env.sh"]
+    artifact: env.json
+  observe:
+    command: ["bash", "scripts/observe.sh"]
+    artifact: obs/summary.json
+  diagnose:
+    command: ["bash", "scripts/diagnose.sh"]
+    artifact: diagnosis.json
+  plan:
+    command: ["bash", "scripts/plan.sh"]
+    artifact: plan.json
+  implement:
+    command: ["bash", "scripts/implement.sh"]
+    artifact: diff.patch
+  verify_effect:
+    command: ["bash", "scripts/verify_effect.sh"]
+    artifact: effect.json
+  verify_func:
+    command: ["bash", "scripts/verify_func.sh"]
+    artifact: func.json
+  bench:
+    command: ["bash", "scripts/bench.sh"]
+    artifact: bench.json
+    long_running: true
+  gate_and_decide:
+    command: ["bash", "scripts/gate.sh"]
+    artifact: verdict.json
+  digest:
+    command: ["bash", "scripts/digest.sh"]
+    artifact: digest.json

@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "mode": "blind",
+  "target_mechanism": "data_fetch",
+  "candidate": "rediscover_from_measurement",
+  "retrieval": [
+    {
+      "id": "demo-method-fetch",
+      "evidence": "modules/demo-service/replay/baseline_obs.json"
+    }
+  ],
+  "note": "plan uses current observation and retrieval, not hidden historical answers in blind mode"
+}

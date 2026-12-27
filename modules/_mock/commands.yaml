@@ -1,0 +1,42 @@
+commands:
+  restore_env:
+    command: ["python3", "scripts/write_artifact.py", "restore_env", "env.json"]
+    artifact: env.json
+    timeout_s: 10
+  observe:
+    command: ["python3", "scripts/write_artifact.py", "observe", "obs/summary.json"]
+    artifact: obs/summary.json
+    timeout_s: 10
+  diagnose:
+    command: ["python3", "scripts/write_artifact.py", "diagnose", "diagnosis.json"]
+    artifact: diagnosis.json
+    timeout_s: 10
+  plan:
+    command: ["python3", "scripts/write_artifact.py", "plan", "plan.json"]
+    artifact: plan.json
+    timeout_s: 10
+  implement:
+    command: ["python3", "scripts/write_artifact.py", "implement", "diff.patch"]
+    artifact: diff.patch
+    timeout_s: 10
+  verify_effect:
+    command: ["python3", "scripts/write_artifact.py", "verify_effect", "effect.json"]
+    artifact: effect.json
+    timeout_s: 10
+  verify_func:
+    command: ["python3", "scripts/write_artifact.py", "verify_func", "func.json"]
+    artifact: func.json
+    timeout_s: 10
+  bench:
+    command: ["python3", "scripts/write_artifact.py", "bench", "bench.json"]
+    artifact: bench.json
+    timeout_s: 10
+    long_running: true
+  gate_and_decide:
+    command: ["python3", "scripts/write_artifact.py", "gate_and_decide", "verdict.json"]
+    artifact: verdict.json
+    timeout_s: 10
+  digest:
+    command: ["python3", "scripts/write_artifact.py", "digest", "digest.json"]
+    artifact: digest.json
+    timeout_s: 10

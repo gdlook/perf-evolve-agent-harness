@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["commands"],
+  "properties": {
+    "commands": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["command", "artifact"],
+        "properties": {
+          "command": {
+            "type": "array",
+            "items": {"type": "string"},
+            "minItems": 1
+          },
+          "artifact": {"type": "string"},
+          "timeout_s": {"type": "number"},
+          "long_running": {"type": "boolean"},
+          "role": {"type": "string"}
+        }
+      }
+    }
+  }
+}

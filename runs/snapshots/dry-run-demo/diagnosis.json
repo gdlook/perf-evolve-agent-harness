@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "mode": "blind",
+  "mechanism": "data_fetch",
+  "observation": "cache miss high, fetch not sharded, packed h2d absent",
+  "retrieval": [
+    {
+      "id": "demo-method-fetch",
+      "kind": "method",
+      "evidence": "modules/demo-service/replay/baseline_obs.json",
+      "text": "FetchOp 是常见 CPU 热点，先看 cache miss 与串行查询"
+    }
+  ]
+}

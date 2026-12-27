@@ -1,0 +1,10 @@
+{
+  "tool": "build",
+  "command": [
+    "python3",
+    "-c",
+    "print('build demo-service')"
+  ],
+  "dry_run": true,
+  "ok": true
+}

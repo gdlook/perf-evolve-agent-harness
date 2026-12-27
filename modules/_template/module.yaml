@@ -1,0 +1,23 @@
+name: CHANGE_ME
+code_root: .
+service: CHANGE_ME
+commands: commands.yaml
+slo: slo.yaml
+baseline: baseline.yaml
+steps:
+  - restore_env
+  - observe
+  - diagnose
+  - plan
+  - implement
+  - verify_effect
+  - verify_func
+  - bench
+  - gate_and_decide
+  - digest
+runtime:
+  planner: codex
+  executor: codex
+  diagnoser: claude
+  reviewer: claude
+  logs: claude

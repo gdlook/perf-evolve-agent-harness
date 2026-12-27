@@ -1,0 +1,15 @@
+git_sha: demo-baseline
+workspace: .
+restore: code-level, not runtime flags
+note: optimized execution paths are removed so an agent cannot rediscover them by flipping switches
+code_paths:
+  - data cache acquire/enqueue disabled
+  - fetch/transform/filter shard_num=1
+  - pinned pool not built
+  - event pool capacity 0
+  - GPU H2D via per-tensor upload
+  - warmup skipped
+artifacts:
+  server: build/demo_service
+  package: build/demo_service.tgz
+compile_policy: do not auto compile; if compile is required, run it explicitly

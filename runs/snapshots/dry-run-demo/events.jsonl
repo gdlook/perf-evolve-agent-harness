@@ -1,0 +1,12 @@
+{"event": "step_done", "step": "restore_env", "path": "env.json"}
+{"event": "step_done", "step": "observe", "path": "obs/summary.json"}
+{"event": "step_done", "step": "diagnose", "path": "diagnosis.json"}
+{"event": "step_done", "step": "plan", "path": "plan.json"}
+{"event": "step_done", "step": "implement", "path": "diff.patch"}
+{"event": "step_done", "step": "verify_effect", "path": "effect.json"}
+{"event": "step_done", "step": "verify_func", "path": "func.json"}
+{"event": "job_started", "job_id": "d616578a533a", "name": "bench"}
+{"event": "job_completed", "job_id": "d616578a533a", "status": "completed"}
+{"event": "step_done", "step": "bench", "path": "bench.json"}
+{"event": "step_done", "step": "gate_and_decide", "path": "verdict.json"}
+{"event": "step_done", "step": "digest", "path": "digest.json"}

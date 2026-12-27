@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["module", "step", "steps_done", "history"],
+  "properties": {
+    "module": {"type": "string"},
+    "step": {"type": "string"},
+    "status": {"type": "string"},
+    "steps_done": {"type": "object"},
+    "history": {"type": "array"},
+    "baseline_ref": {"type": "object"}
+  }
+}

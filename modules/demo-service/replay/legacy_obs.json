@@ -1,0 +1,6 @@
+{
+  "ok": true,
+  "hotspot": "TransformOp",
+  "summary": "historical tensor layout, not a current runnable baseline",
+  "mechanism": "legacy_layout"
+}

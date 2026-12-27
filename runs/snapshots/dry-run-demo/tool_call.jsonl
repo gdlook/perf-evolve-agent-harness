@@ -1,0 +1,9 @@
+{"role": "orchestrator", "name": "restore_env", "command": ["python3", "scripts/restore_env.py"], "exit_code": 0, "error_class": null, "spilled": false, "stdout_preview": "", "stderr_preview": ""}
+{"role": "orchestrator", "name": "observe", "command": ["python3", "scripts/observe.py"], "exit_code": 0, "error_class": null, "spilled": false, "stdout_preview": "", "stderr_preview": ""}
+{"role": "diagnoser", "name": "diagnose", "command": ["python3", "scripts/diagnose.py"], "exit_code": 0, "error_class": null, "spilled": false, "stdout_preview": "", "stderr_preview": ""}
+{"role": "planner", "name": "plan", "command": ["python3", "scripts/plan.py"], "exit_code": 0, "error_class": null, "spilled": false, "stdout_preview": "", "stderr_preview": ""}
+{"role": "executor", "name": "implement", "command": ["python3", "scripts/implement.py"], "exit_code": 0, "error_class": null, "spilled": false, "stdout_preview": "", "stderr_preview": ""}
+{"role": "orchestrator", "name": "verify_effect", "command": ["python3", "scripts/verify_effect.py"], "exit_code": 0, "error_class": null, "spilled": false, "stdout_preview": "", "stderr_preview": ""}
+{"role": "orchestrator", "name": "verify_func", "command": ["python3", "scripts/verify_func.py"], "exit_code": 0, "error_class": null, "spilled": false, "stdout_preview": "", "stderr_preview": ""}
+{"role": "orchestrator", "name": "gate_and_decide", "command": ["python3", "scripts/gate.py"], "exit_code": 0, "error_class": null, "spilled": false, "stdout_preview": "", "stderr_preview": ""}
+{"role": "orchestrator", "name": "digest", "command": ["python3", "scripts/digest.py"], "exit_code": 0, "error_class": null, "spilled": false, "stdout_preview": "", "stderr_preview": ""}
