@@ -52,7 +52,20 @@
 - `long_running`：是否走后台 jobs
 - `role`：执行角色，默认 `orchestrator`。若为 `diagnoser` / `planner` / `executor` / `verifier` / `reviewer`，Orchestrator 会先调用对应 Role Agent，并按模块 `runtime` 映射选择模型
 
-每步成功的唯一信号是 `artifact` 出现且非空。命令字符串只允许出现在模块目录。
+非零退出不能表示成功。正式 JSON 产物须是非空对象；`ok: false`、失败门禁、待人工确认不能当成成功。已提交步骤在 `state.json` 记录产物路径和 SHA-256，重启时逐项核对。未提交文件不能续跑跳步。不同命令的 `artifact` 必须不同。每个目录限一个写者，切换模块、配置或模式请新建目录。
+
+外部写操作必须显式标记 `side_effect: true`。内核在调用前持久化 `inflight`，不自动重试写命令；超时、异常或进程中断后按 `RESULT_UNKNOWN` 挂起。已完成外部写的步骤也不会被重规划自动重放。外部系统仍需自己实现幂等与结果查证。
+
+## 可选 decision_loop
+
+参考 [示例清单](../modules/demo-service/module.yaml)。在默认步骤中加入 `verify`（在 `verify_func` 后）和 `review`（在 `gate_and_decide` 后）。这两个步骤配置 `decision_only: true`、`role` 和 `artifact`，不配置 `command`。`candidates` 是候选名到允许参数列表的映射。`probes` 引用 `commands.yaml` 中独立的只读命令，返回不超过 8 KiB 的 JSON 对象。
+
+- `diagnoser` 输出 `{"mechanism":"..."}`。插件将诊断写入 `diagnosis.json`。
+- `planner` 输出 `{"candidate":"cache"}` 或 `{"action":"inspect","tool":"profile_keys"}`。每个探针每轮最多一次，且受 `max_inspections` 限制（默认 2，上限 5）。探针结果放进下一次请求的 `observations`。正式 `plan.json` 必须保留 `candidate`。
+- `executor` 输出 `{"candidate":"cache","parameter":64}`。必须与计划一致，参数不得超出候选范围。插件从 `agents/implement.json` 读取并落实决策。
+- `verifier` 和 `reviewer` 分别输出 `{"decision":"accept","reason":"..."}`，也可以选择 `replan` 或 `reject`。两者是独立调用，不能覆盖确定性校验失败。`verify_effect` 需要 `checked: true`，`verify_func` 需要 `ok: true`。门禁必须明确给出 `PASS`、`CONTINUE`、`ROLLBACK` 或 `EARLY_ABORT`。
+- 任一角色可请求 `{"action":"ask_human","reason":"..."}`。人工同意后重新调用该角色，并在 `approval` 中传递审批意见。角色上下文包含已提交的 `evidence`、历史 `feedback`、当前 `attempt` 和本次 `output_schema`。
+- `CONTINUE` 或 `replan` 会保存前一次证据摘要，作废计划及其后续检查点，从 `plan` 重新开始。`max_replans` 默认 1，上限 10；超限挂起。示例保留两次重规划机会。单轮候选和参数空间由插件声明，不能任意生成执行命令。
 
 ## 脚本约定
 

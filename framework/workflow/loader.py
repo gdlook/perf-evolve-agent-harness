@@ -81,11 +81,39 @@ def load_module(module_dir: str) -> ModulePlugin:
         baseline = _read_yaml(baseline_path)
 
     steps = list(raw.get("steps") or DEFAULT_STEPS)
+    commands = commands["commands"]
+    loop = raw.get("decision_loop")
+    for step in steps:
+        if step not in commands:
+            raise ModuleLoadError(f"missing command for {step}")
+    artifacts = set()
+    for name, spec in commands.items():
+        path = os.path.normcase(os.path.normpath(spec["artifact"]))
+        if (os.path.isabs(path) or ".." in spec["artifact"].replace("\\", "/").split("/") or path in artifacts
+                or path in (".", "state.json", "memory.jsonl", "events.jsonl", "tool_call.jsonl")):
+            raise ModuleLoadError(f"invalid or duplicate artifact: {path}")
+        artifacts.add(path)
+        if spec.get("decision_only") and (not loop or name not in ("verify", "review")):
+            raise ModuleLoadError(f"decision_only requires a verification or review step: {name}")
+    if loop:
+        expected = ["observe", "diagnose", "plan", "implement", "verify_effect", "verify_func",
+                    "verify", "bench", "gate_and_decide", "review", "digest"]
+        if [s for s in steps if s in expected] != expected:
+            raise ModuleLoadError(f"decision_loop requires ordered steps: {expected}")
+        for name, role in {"diagnose": "diagnoser", "plan": "planner", "implement": "executor",
+                           "verify": "verifier", "review": "reviewer"}.items():
+            if commands[name].get("role") != role:
+                raise ModuleLoadError(f"{name} requires role {role}")
+        if not all(commands[s].get("decision_only") for s in ("verify", "review")):
+            raise ModuleLoadError("verify and review must consume independent role decisions")
+        for name in loop.get("probes", []):
+            if name in steps or name not in commands or commands[name].get("side_effect"):
+                raise ModuleLoadError(f"expected separate read-only probe: {name}")
     return ModulePlugin(
         root=module_dir,
         name=raw["name"],
         steps=steps,
-        commands=commands.get("commands", commands),
+        commands=commands,
         slo=slo,
         baseline=baseline,
         runtime=dict(raw.get("runtime") or {}),

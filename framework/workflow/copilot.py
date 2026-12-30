@@ -1,7 +1,5 @@
 from framework.agents.permissions import Permissions
-from framework.tools.audit import append_jsonl, now_ts
 from framework.workflow.state import StateStore
-import os
 
 
 class Copilot:
@@ -11,21 +9,34 @@ class Copilot:
 
     def hang(self, reason: str, step: str, detail: str = "") -> None:
         self.permissions.check("copilot", "hang")
+        if self.state.data["status"] in ("blocked_human", "rejected", "terminated", "completed"):
+            raise ValueError("cannot replace an existing block or terminal decision")
         self.state.data["status"] = "blocked_human"
         self.state.data["step"] = step
         self.state.data["blocked"] = {"reason": reason, "step": step, "detail": detail}
-        event = {"ts": now_ts(), "event": "copilot_hang", "reason": reason, "step": step}
-        self.state.data["history"].append(event)
-        append_jsonl(os.path.join(self.state.run_dir, "events.jsonl"), event)
-        self.state._write()
+        self.state.transition("copilot_hang", reason=reason, step=step, detail=detail)
 
     def resume(self, decision: str, note: str = "") -> None:
         self.permissions.check("copilot", "resume")
         blocked = self.state.data.get("blocked") or {}
-        self.state.data["status"] = "running"
+        if self.state.data["status"] != "blocked_human" or not blocked:
+            raise ValueError("no pending approval")
+        if decision not in ("approve", "reject", "replan", "terminate"):
+            raise ValueError(f"unknown decision: {decision}")
+        reason = blocked["reason"]
+        if decision in ("approve", "replan") and (
+            reason in ("RESULT_UNKNOWN", "CHECKPOINT_INVALID", "ENV_DRIFT", "REPLAN_LIMIT")
+            or self.state.data.get("inflight")
+        ):
+            raise ValueError("reconcile the external result or checkpoint before starting a new run")
+        if decision == "approve" and reason != "NEED_HUMAN":
+            raise ValueError("approval cannot override failed checks")
+        self.state.data.pop("blocked")
+        self.state.data["status"] = {"reject": "rejected", "terminate": "terminated"}.get(decision, "running")
+        if decision == "replan":
+            self.state.data["replan"] = {"step": blocked["step"], "reason": note or blocked.get("detail") or reason}
+        elif decision == "approve":
+            self.state.data["approval"] = {"step": blocked["step"], "note": note}
         self.state.data["step"] = blocked.get("step", self.state.data.get("step"))
         self.state.data["copilot"] = {"decision": decision, "note": note}
-        event = {"ts": now_ts(), "event": "copilot_resume", "decision": decision}
-        self.state.data["history"].append(event)
-        append_jsonl(os.path.join(self.state.run_dir, "events.jsonl"), event)
-        self.state._write()
+        self.state.transition("copilot_resume", decision=decision, step=blocked["step"], note=note)

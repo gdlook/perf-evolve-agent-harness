@@ -32,5 +32,9 @@ class MemoryStore:
         if role != self.writer_role:
             raise MemoryWriteDenied(f"role={role} cannot write memory")
         self.permissions.check(role, "write_memory")
+        if record.get("kind") == "digest" and record.get("id"):
+            with open(self.path, encoding="utf-8") as fh:
+                if any(json.loads(line).get("id") == record["id"] for line in fh if line.strip()):
+                    return
         with open(self.path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")

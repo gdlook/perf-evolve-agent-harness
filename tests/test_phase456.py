@@ -3,6 +3,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch as mock_patch
 
 from framework.orchestrator import Orchestrator
 from framework.workflow.gates import evaluate_gate
@@ -18,7 +19,9 @@ MOCK = os.path.join(ROOT, "modules", "_mock")
 class DemoServiceLoopTest(unittest.TestCase):
     def test_demo_service_dry_run_completes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            result = Orchestrator(DEMO, tmp, dry_run=True, mode="blind").run()
+            demo = shutil.copytree(DEMO, os.path.join(tmp, "demo-service"))
+            with mock_patch.dict(os.environ, PYTHONPATH=ROOT):
+                result = Orchestrator(demo, tmp, dry_run=True, mode="blind").run()
             self.assertEqual(result["status"], "completed")
             with open(os.path.join(tmp, "diagnosis.json"), encoding="utf-8") as fh:
                 diagnosis = json.loads(fh.read())

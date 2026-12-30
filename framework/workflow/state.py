@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from typing import Any, Dict, Optional
@@ -20,6 +21,8 @@ class StateStore:
         os.makedirs(run_dir, exist_ok=True)
         if os.path.isfile(self.path):
             self.data = self._read()
+            if self.data["module"] != module_name:
+                raise ValueError("run directory belongs to another module")
         else:
             self.data = {
                 "module": module_name,
@@ -47,7 +50,11 @@ class StateStore:
 
     def mark_done(self, step: str, artifact: str, summary: str = "") -> None:
         self.data["step"] = step
-        self.data["steps_done"][step] = {"path": artifact, "summary": summary}
+        self.data.pop("inflight", None)
+        self.data.pop("approval", None)
+        self.data["steps_done"][step] = {
+            "path": artifact, "summary": summary, "sha256": self.checksum(artifact),
+        }
         event = {"ts": now_ts(), "event": "step_done", "step": step, "path": artifact}
         self.data["history"].append(event)
         append_jsonl(os.path.join(self.run_dir, "events.jsonl"), event)
@@ -65,3 +72,16 @@ class StateStore:
 
     def done(self, step: str) -> Optional[Dict[str, Any]]:
         return self.data["steps_done"].get(step)
+
+    def checksum(self, artifact: str) -> str:
+        digest = hashlib.sha256()
+        with open(os.path.join(self.run_dir, artifact), "rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    def transition(self, event: str, **fields) -> None:
+        record = {"event": event, "ts": now_ts(), **fields}
+        self.data["history"].append(record)
+        self._write()
+        append_jsonl(os.path.join(self.run_dir, "events.jsonl"), record)

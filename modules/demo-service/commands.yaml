@@ -1,4 +1,7 @@
 commands:
+  profile_keys:
+    command: ["python3", "scripts/workload.py"]
+    artifact: profile.json
   restore_env:
     command: ["python3", "scripts/restore_env.py"]
     artifact: env.json
@@ -19,7 +22,7 @@ commands:
     role: planner
   implement:
     command: ["python3", "scripts/implement.py"]
-    artifact: diff.patch
+    artifact: implement.json
     timeout_s: 30
     role: executor
   verify_effect:
@@ -30,6 +33,10 @@ commands:
     command: ["python3", "scripts/verify_func.py"]
     artifact: func.json
     timeout_s: 30
+  verify:
+    decision_only: true
+    role: verifier
+    artifact: verification.json
   bench:
     command: ["python3", "scripts/bench.py"]
     artifact: bench.json
@@ -39,6 +46,10 @@ commands:
     command: ["python3", "scripts/gate.py"]
     artifact: verdict.json
     timeout_s: 30
+  review:
+    decision_only: true
+    role: reviewer
+    artifact: review.json
   digest:
     command: ["python3", "scripts/digest.py"]
     artifact: digest.json

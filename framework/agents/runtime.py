@@ -40,6 +40,9 @@ class CliRuntime(AgentRuntime):
         if not self.available():
             raise RuntimeError_(f"runtime missing: {self.binary}")
         prompt = json.dumps({"role": role, "context": context}, ensure_ascii=False)
+        if "output_schema" in context:
+            prompt = ("Return only a JSON object matching output_schema. Decide from the supplied "
+                      "evidence only. Do not run tools or modify files yourself.\n" + prompt)
         proc = subprocess.run(
             [self.binary, *self.extra_args, prompt],
             capture_output=True,
@@ -51,8 +54,8 @@ class CliRuntime(AgentRuntime):
         text = (proc.stdout or "").strip()
         try:
             return json.loads(text)
-        except json.JSONDecodeError:
-            return {"text": text, "ok": True}
+        except json.JSONDecodeError as exc:
+            raise RuntimeError_(f"{role}: expected a JSON object") from exc
 
 
 DEFAULT_RUNTIME = {

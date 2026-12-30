@@ -1,18 +1,6 @@
 #!/usr/bin/env python3
-import os
-import sys
+from common import read_json, write_json
+from workload import measure
 
-sys.path.insert(0, os.path.dirname(__file__))
-from common import dry_run, write_json
-
-write_json(
-    "bench.json",
-    {
-        "ok": True,
-        "dry_run": dry_run(),
-        "qps": 800,
-        "p99_ms": 12.4,
-        "success_rate": 0.999,
-        "note": "dry-run metrics are fixtures, not a real measurement",
-    },
-)
+write_json("bench.json", {"source": "local_microbenchmark", "baseline": measure({}),
+                          "current": measure(read_json("implement.json"))})

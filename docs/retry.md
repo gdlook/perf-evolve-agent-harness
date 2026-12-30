@@ -17,7 +17,7 @@
 ## 当前实现
 
 - `classify_error()` 把 `TimeoutError`、`ConnectionError`，以及异常名或文本中带 `timeout` / `429` 的情况归为 `TRANSIENT`，其余归为 `FATAL`。
-- 调用方可以显式传入 `error_class="RESULT_UNKNOWN"`，此时不会重试。
+- 标记为 `side_effect: true` 的命令会以 `RESULT_UNKNOWN` 策略执行，禁止自动重试。插件可以在正式 JSON 中明确返回 `error_class`，包括 `ENV_DRIFT`、`CAPACITY`、`NEED_HUMAN`、`GATE_FAIL`、`RESULT_UNKNOWN`，由编排器挂起。其他未识别错误按失败处理。
 - dry-run 时退避间隔为 0，便于单测和本地闭环。
 - 某步命令退出码非 0，或命令结束后产物仍不存在，Orchestrator 会失败并停止本轮。
 
@@ -29,7 +29,7 @@
 - 指标达到 SLO：`PASS`
 - 有改善但未达 SLO：`CONTINUE`
 
-`ROLLBACK` 和 `EARLY_ABORT` 都表示本轮被门禁拦住。它们是结论，不是可重试错误。
+`ROLLBACK` 和 `EARLY_ABORT` 都表示本轮被门禁拦住。即使脚本写完失败判定后以非零状态退出，内核也会保存挂起原因，而非跳过门禁。它们不是可重试错误，也不代表已实际回滚外部系统。
 
 ## Copilot
 
@@ -40,4 +40,9 @@
 - 步骤产物里 `need_human=true` 或 `decision=NEED_HUMAN`
 - `gate_and_decide` 给出 `ROLLBACK` 或 `EARLY_ABORT`，原因记为 `GATE_FAIL`
 
-处于 `blocked_human` 时，直接 `run()` 会立即返回，不会继续执行后续步骤。
+处于 `blocked_human` 时，直接 `run()` 会立即返回，不会继续执行后续步骤。`--resume` 必须显式给出 `--decision`，可附 `--note`：
+
+- `approve` 只允许恢复 `NEED_HUMAN`，重新执行未提交步骤，不覆盖门禁失败。
+- `reject` / `terminate` 进入持久终态，不再续跑。
+- `replan` 在预算内保留已验证的观测与诊断，重新规划。无决策循环或超出预算时挂起。
+- 写结果不明、环境漂移或检查点不一致需要人工核查，不能用批准或重规划跳过。核实后用新目录启动。

@@ -5,7 +5,7 @@
 ## 设计原则
 
 - **确定性编排**：OrchestratorAgent 用 Python 推进状态机，不把步骤推进交给模型。
-- **文件即信号**：某步成功的唯一信号是对应产物存在且非空。
+- **已提交检查点**：成功步骤保存路径和内容摘要，仅在两者与状态一致时跳过。文件存在不表示验证通过。
 - **单写者**：只有 Orchestrator 写 `state.json` 和长期记忆。
 - **角色只交接产物**：Diagnoser、Planner、Executor、Verifier、Reviewer 不靠长对话传状态。
 - **命令与内核分离**：模块自己声明命令和脚本；内核只负责加载、执行、审计、重试和门禁。
@@ -73,7 +73,7 @@ flowchart TB
 - Diagnoser / Reviewer / 日志文本：`claude`
 - 编译、上传、压测：只走模块工具
 
-模块可在 `module.yaml` 的 `runtime` 中覆盖上述映射。设计和编码可以指定更强模型，日志和查数据可以指定普通模型。dry-run 时 Role Agent 使用 FakeRuntime，不调用真实 CLI。角色步骤先由 Role Agent 写出 `agents/<step>.json`，再由模块脚本落地正式产物，例如 `diagnosis.json` 和 `diff.patch`。`digest` 完成后，Orchestrator 把本轮结论写入 `run_dir/memory.jsonl` 和模块记忆。门禁失败或产物声明 `need_human` 时自动挂起，状态变为 `blocked_human`；未 `--resume` 前再次 `run()` 不会继续推进。
+模块可在 `module.yaml` 的 `runtime` 中覆盖映射。开启 `decision_loop` 后，离线测试使用 `OfflineRuntime`；普通模块 dry-run 使用 `FakeRuntime`。模型按角色输出结构化决策，经 JSON Schema 校验后由插件消费，Verifier 和 Reviewer 的决定直接由内核处理。Planner 可请求只读探针并根据反馈调整选择。`digest` 完成后，Orchestrator 将结论写入运行目录和模块记忆。门禁失败或产物声明 `need_human` 时自动挂起，状态变为 `blocked_human`。详见[插件契约](plugin-contract.md)。
 
 ## 内核目录
 
@@ -107,7 +107,7 @@ Executor 不能写记忆，Reviewer 不能改代码。
 
 ## 已落地能力
 
-- 默认可配置的 10 步状态机与文件即信号
+- 默认可配置的 10 步状态机与有摘要的检查点
 - 跨 Session 从 `state.json` 和已有产物续跑
 - 工具流水线：执行、超时、spill、`tool_call.jsonl` 审计
 - 长任务 jobs，完成后写 `job_completed`
@@ -116,7 +116,7 @@ Executor 不能写记忆，Reviewer 不能改代码。
 - RAG 检索：blind 只返回非答案条目，replay 可返回已验证方案
 - 上下文装配只给任务状态、摘要、证据引用和召回结果
 - Copilot：`blocked_human` 挂起后可按原步骤恢复
-- `--module demo-service` 可 dry-run 完整 10 步
+- `--module modules/demo-service` 可 dry-run 五角色 12 步并按反馈重规划
 - replay 夹具、SLO / 功能门禁、坏版本拦截
 - mock 第二模块可在不改 `framework/` 的情况下接入
 

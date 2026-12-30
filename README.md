@@ -1,6 +1,8 @@
 # Perf Evolve Agent Harness
 
-这是一套可协作扩展的生产级 Agent / 工作流内核，用来把性能优化做成可恢复、可审计、可召回、可授权的闭环。`demo-service` 是第一个示例模块，用来演示观测、诊断、方案、改代码、验证和门禁。
+这是一套可扩展的性能优化 Agent 工作流内核。`demo-service` 演示五种角色如何选择、执行、验证和重新规划本地重复键查询策略。它不部署线上服务，也不执行模型生成的任意代码。
+
+**第一阶段：决策闭环。** Planner 可以先请求白名单探针，看到返回结果后再选策略；Executor 选择受限参数。独立 Verifier、Reviewer 消费实测证据。未达目标时，框架将上次方案和测量结果带回 Planner，最多重规划两次。详见[示例](modules/demo-service/README.md)和[插件契约](docs/plugin-contract.md)。
 
 内核与业务解耦：编排、状态、记忆、权限和工具审计放在 `framework/`；编译、部署、压测等命令只出现在模块目录。其他服务按插件接入，不必改内核。
 
@@ -12,7 +14,7 @@
    编排、状态、记忆、权限、工具审计在 `framework/`；编译、部署、压测命令只放在模块目录。新服务按插件接入，不必改内核。
 
 2. **确定性编排，不靠长对话推进**  
-   Orchestrator 用 Python 推进状态机。步骤是否完成，只看产物文件是否存在且非空。中断后从 `state.json` 续跑，已完成步骤直接跳过。编排本身不用模型，这一层不产生模型费用。
+   Orchestrator 用 Python 推进状态机。只有状态已提交且产物摘要一致的步骤才能跳过。旧版无摘要的运行目录请保留作历史记录，新版使用新目录。
 
 3. **多角色分工，只交接结构化产物**  
    Diagnoser、Planner、Executor、Verifier、Reviewer 各写自己的产物。角色之间不靠长对话传状态。
@@ -27,7 +29,7 @@
    每次命令都会记下角色、命令、退出码、错误类和耗时。超大输出落盘，上下文只留摘要和路径。
 
 7. **门禁把功能和性能拆开**  
-   一致性校验失败就回滚；性能变差就提前中止。失败结论不当成可重试错误，避免刷指标。
+   功能不一致或性能恶化时挂起，`ROLLBACK` 是决策，不代表已回滚外部系统。失败结论不当成可重试错误。
 
 8. **失败分类处理，人只在必要时介入**  
    超时类错误可重试；写操作结果不明禁止自动重试。碰到高风险约束、方向冲突或查证失败时挂起，审批后从原步骤继续。
@@ -66,9 +68,9 @@
 
 ## 设计思路
 
-系统按“确定性编排 + 角色分工 + 文件即信号”来建，避免把整条链路交给一次长对话。
+系统按“确定性编排 + 角色分工 + 已验证检查点”来建，避免把整条链路交给一次长对话。
 
-- **Orchestrator 独占推进状态机**。步骤是否完成，只看对应产物是否存在且非空。中断后从 `state.json` 和已有产物续跑，已完成步骤直接跳过。
+- **Orchestrator 独占推进状态机**。一个运行目录只供一个进程使用；未提交的残留文件不构成成功信号。已提交产物被改动时停止并要求核查。
 - **角色之间只交接结构化产物**。Diagnoser、Planner、Executor、Verifier、Reviewer 不靠长对话传状态。
 - **命令与内核分离**。模块自己声明 `commands.yaml` 和脚本；内核只负责加载、执行、审计、重试和门禁。
 - **先召回再生成**。诊断和方案必须先检索记忆，blind 模式看不到历史答案。
@@ -146,7 +148,7 @@ flowchart TB
 
 ## 单轮闭环
 
-默认 10 步，模块可以裁剪：
+默认 10 步，模块可以裁剪。开启 `decision_loop` 的示例额外在 `verify_func` 后执行 `verify`，在 `gate_and_decide` 后执行 `review`。
 
 1. `restore_env`
 2. `observe`
@@ -167,7 +169,7 @@ flowchart TB
 - `CAPACITY`：换参数后作为新实验
 - `NEED_HUMAN`：挂起等待 Copilot
 - `ENV_DRIFT`：作废 baseline
-- `GATE_FAIL`：回滚后进入下一候选
+- `GATE_FAIL`：挂起，待人工确认重规划或结束
 
 ## 目录
 
@@ -208,13 +210,13 @@ PYTHONPATH=. python3 -m framework.orchestrator \
 PYTHONPATH=. python3 -m unittest discover -s tests -v
 ```
 
-`python3 -m framework` 与上面的 orchestrator 入口等价。需要回放历史方案时加 `--mode replay`。
+`python3 -m framework` 与上面的 orchestrator 入口等价。需要回放历史方案时加 `--mode replay` 并换用新目录。`--dry-run` 使用离线角色，不会调用模型 CLI，但仍执行模块脚本，仅加载可信模块。
 
 Copilot 挂起与恢复：
 
 ```bash
-PYTHONPATH=. python3 -m framework.orchestrator --module modules/_mock --run-dir runs/_mock/round_001 --hang-reason NEED_HUMAN
-PYTHONPATH=. python3 -m framework.orchestrator --module modules/_mock --run-dir runs/_mock/round_001 --resume --decision approve --dry-run
+PYTHONPATH=. python3 -m framework.orchestrator --module modules/_mock --run-dir runs/_mock/approval --hang-reason NEED_HUMAN --dry-run
+PYTHONPATH=. python3 -m framework.orchestrator --module modules/_mock --run-dir runs/_mock/approval --resume --decision approve --dry-run
 ```
 
 ## 接入其他模块

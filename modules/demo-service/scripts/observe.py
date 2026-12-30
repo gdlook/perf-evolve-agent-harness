@@ -4,6 +4,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from common import dry_run, mode, module_root, write_json
+from workload import KEYS, evaluate
 
 fixture = os.path.join(module_root(), "replay", "baseline_obs.json")
 if mode() == "replay" and os.path.isfile(fixture):
@@ -16,10 +17,9 @@ else:
     payload = {
         "ok": True,
         "dry_run": dry_run(),
-        "p99_ms": 12.4,
-        "qps": 800,
-        "success_rate": 0.999,
+        "requests": len(KEYS),
+        "fetches": evaluate(KEYS)[1],
         "hotspot": "FetchOp",
-        "summary": "cache miss high, fetch not sharded, packed h2d absent",
+        "summary": "repeated keys cause redundant fetches; minimize fetch count without changing scores",
     }
 write_json("obs/summary.json", payload)

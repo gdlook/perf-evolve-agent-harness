@@ -10,15 +10,15 @@
 | 生产内核 | 已完成 | 10 步状态机、续跑、工具审计、重试 |
 | Agent / RAG / Copilot | 已完成 | Role Agent 出决策，模块脚本落地产物；digest 回写记忆；门禁失败自动挂起 |
 | 示例基线 | 已完成 | `demo-service` 提供可 dry-run 的通用基线 |
-| 示例插件 | 已完成 | `--module demo-service` 可 dry-run 10 步 |
+| 示例插件 | 已完成 | `--module modules/demo-service` 可离线运行 12 步，含独立验证、评审和有界重规划 |
 | 回放与门禁 | 已完成 | replay 夹具、SLO / 功能门禁、坏版本拦截 |
 | 协作验收 | 已完成 | mock 第二模块与单测覆盖内核 |
 
-当前明确不做：真实多轮压测、自动合入任何业务仓库。
+当前示例使用本地重复键评分微基准验证实际策略差异；不包含生产服务压测、外部回滚、真实模型能力评估或自动合入业务仓库。详见[决策闭环案例](../modules/demo-service/README.md)。
 
 ## dry-run 运行快照
 
-产物在 `runs/snapshots/`：
+旧版历史产物位于 `runs/snapshots/`，不含新版检查点摘要，不用于续跑：
 
 - `runs/snapshots/dry-run-demo/`：demo-service 10 步 dry-run
 - `runs/snapshots/dry-run-mock/`：mock 模块闭环

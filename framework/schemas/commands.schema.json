@@ -7,15 +7,21 @@
       "type": "object",
       "additionalProperties": {
         "type": "object",
-        "required": ["command", "artifact"],
+        "required": ["artifact"],
+        "oneOf": [
+          {"required": ["command"]},
+          {"required": ["decision_only", "role"]}
+        ],
         "properties": {
           "command": {
             "type": "array",
             "items": {"type": "string"},
             "minItems": 1
           },
-          "artifact": {"type": "string"},
-          "timeout_s": {"type": "number"},
+          "decision_only": {"const": true},
+          "side_effect": {"type": "boolean"},
+          "artifact": {"type": "string", "minLength": 1},
+          "timeout_s": {"type": "number", "exclusiveMinimum": 0},
           "long_running": {"type": "boolean"},
           "role": {"type": "string"}
         }

@@ -16,7 +16,8 @@ class JobRegistry:
         self._jobs: Dict[str, Dict[str, Any]] = {}
         os.makedirs(run_dir, exist_ok=True)
 
-    def submit(self, name: str, command: List[str], cwd: Optional[str] = None) -> str:
+    def submit(self, name: str, command: List[str], cwd: Optional[str] = None,
+               timeout_s: Optional[float] = None) -> str:
         job_id = uuid.uuid4().hex[:12]
         snap = {
             "id": job_id,
@@ -33,11 +34,17 @@ class JobRegistry:
             env["HARNESS_RUN_DIR"] = self.run_dir
             env["HARNESS_DRY_RUN"] = "1" if self.dry_run else "0"
             env["HARNESS_MODE"] = self.mode
-            proc = subprocess.run(command, cwd=cwd, capture_output=True, text=True, env=env)
-            snap["exit_code"] = proc.returncode
-            snap["stdout"] = proc.stdout
-            snap["stderr"] = proc.stderr
-            snap["status"] = "completed" if proc.returncode == 0 else "failed"
+            try:
+                proc = subprocess.run(command, cwd=cwd, capture_output=True, text=True, env=env,
+                                      timeout=timeout_s)
+                snap["exit_code"] = proc.returncode
+                snap["stdout"] = proc.stdout
+                snap["stderr"] = proc.stderr
+                snap["status"] = "completed" if proc.returncode == 0 else "failed"
+            except subprocess.TimeoutExpired:
+                snap["status"] = "timeout"
+            except OSError as exc:
+                snap.update(status="failed", stderr=str(exc))
             snap["ended_at"] = now_ts()
             append_jsonl(
                 os.path.join(self.run_dir, "events.jsonl"),
@@ -49,7 +56,7 @@ class JobRegistry:
         thread.start()
         return job_id
 
-    def wait(self, job_id: str, timeout_s: float = 30) -> Dict[str, Any]:
+    def wait(self, job_id: str, timeout_s: Optional[float] = 30) -> Dict[str, Any]:
         snap = self._jobs[job_id]
         thread: threading.Thread = snap["_thread"]
         thread.join(timeout_s)

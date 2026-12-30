@@ -1,17 +1,8 @@
 #!/usr/bin/env python3
-import os
-import sys
+from common import read_json, write_json
+from workload import evaluate
 
-sys.path.insert(0, os.path.dirname(__file__))
-from common import dry_run, write_json
-
-write_json(
-    "effect.json",
-    {
-        "ok": True,
-        "checked": True,
-        "dry_run": dry_run(),
-        "flags_effective": True,
-        "detail": "code-level baseline path is active",
-    },
-)
+config = read_json("implement.json")
+_, calls = evaluate([9, 9, 9], **config)
+checked = calls == 1 and config["candidate"] == read_json("plan.json")["candidate"]
+write_json("effect.json", {"ok": checked, "checked": checked, "identical_key_fetches": calls})
