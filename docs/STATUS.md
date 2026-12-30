@@ -1,47 +1,45 @@
-# 当前任务运行状态
+# Implementation status
 
-本文件记录当前项目进度。设计目标、架构和验收口径见 [`plan.md`](plan.md) 与 [`architecture.md`](architecture.md)。
+**English** · [简体中文](STATUS.zh-CN.md) · [Project home](../README.md)
 
-## 当前架构状态
+**Phase 1: the local decision loop is implemented.** The offline suite exercises the orchestration and plugin contracts. It does not certify the quality of a live model or deployment readiness.
 
-| 部分 | 状态 | 说明 |
+## What is covered
+
+- [Decision loop](../tests/test_decision_loop.py): five role calls, constrained actions, probe results, independent verification and review, measured feedback, budget exhaustion and rejection of inconsistent plans.
+- [Workflow](../tests/test_orchestrator.py) and [loader](../tests/test_loader.py): ten-step mock, manifest loading, pause and resume, and separation of module commands from the framework.
+- [Memory and roles](../tests/test_phase2.py) and [plugin integration](../tests/test_phase456.py): retrieval modes, runtime selection, digest writes, gate decisions and human intervention.
+- [Tool tests](../tests/test_retry_tools_jobs.py): transient retries, unknown write results, output spill and background job events.
+
+## Delivery checklist
+
+| Area | Implemented | Boundary |
 |---|---|---|
-| 契约与骨架 | 已完成 | 目录、插件契约、文档已落地 |
-| 生产内核 | 已完成 | 10 步状态机、续跑、工具审计、重试 |
-| Agent / RAG / Copilot | 已完成 | Role Agent 出决策，模块脚本落地产物；digest 回写记忆；门禁失败自动挂起 |
-| 示例基线 | 已完成 | `demo-service` 提供可 dry-run 的通用基线 |
-| 示例插件 | 已完成 | `--module modules/demo-service` 可离线运行 12 步，含独立验证、评审和有界重规划 |
-| 回放与门禁 | 已完成 | replay 夹具、SLO / 功能门禁、坏版本拦截 |
-| 协作验收 | 已完成 | mock 第二模块与单测覆盖内核 |
+| Module contract | Manifest and command schemas, ordered steps, optional loop | Scripts and business thresholds come from the module. |
+| Workflow | Checkpoint validation, restart and feedback budgets | Single writer; no distributed lease. |
+| Roles | Five independent role invocations with structured decisions | Offline responses are fixtures, not live model evaluations. |
+| Retrieval | Module filtering, keyword scoring, evidence references | No external vector store or reranker. |
+| Tools | Subprocess calls, spill files and long-job events | In-process job state does not survive a restart. |
+| Review and recovery | Explicit decisions, blocked states and write protection | No external identity verification or automatic rollback. |
+| Local workload | Two strategies, parity checks and measured fetch counts | No production QPS or GPU latency measurements. |
 
-当前示例使用本地重复键评分微基准验证实际策略差异；不包含生产服务压测、外部回滚、真实模型能力评估或自动合入业务仓库。详见[决策闭环案例](../modules/demo-service/README.md)。
+## Reading the acceptance evidence
 
-## dry-run 运行快照
+Begin with `state.json`: verify the final status and the set of committed steps. Then compare `plan.json` and `implement.json` against `bench.json`. Finally read `verdict.json` and `review.json`. A low operation count without positive correctness checks is not a successful experiment.
 
-旧版历史产物位于 `runs/snapshots/`，不含新版检查点摘要，不用于续跑：
+The detailed [design and acceptance plan](plan.md), [architecture](architecture.md), [integration contract](plugin-contract.md), [recovery guide](retry.md) and [adoption checklist](harness-adoption.md) describe different aspects of the same implementation.
 
-- `runs/snapshots/dry-run-demo/`：demo-service 10 步 dry-run
-- `runs/snapshots/dry-run-mock/`：mock 模块闭环
+## Recheck locally
 
-这些快照只证明工作流可跑通，不代表真实性能结论。dry-run 观测里的 p99 / QPS 是夹具数字。快照中不保留运行时间戳。
+From the repository root, after installing [dependencies](../requirements.txt):
 
-## 怎么运行
-
-```bash
-cd perf-evolve-agent-harness
-PYTHONPATH=. python3 -m unittest discover -s tests -v
-PYTHONPATH=. python3 -m framework.orchestrator \
-  --module modules/demo-service \
-  --run-dir runs/demo-service/round_001 \
-  --dry-run
+```shell
+python -m unittest discover -s tests -v
+python -m framework --module modules/demo-service --run-dir runs/demo-service/status --dry-run
 ```
 
-## 相关文档
+The phase-one baseline is 47 passing tests, including 16 decision-loop cases. A successful [demo run](../modules/demo-service/README.md) commits twelve steps. The demo measures a local Python workload. Deployment, production traffic replay, external rollback and automatic repository merges are not exercised.
 
-- [`../README.md`](../README.md)：设计目标、架构、运行与接入
-- [`plan.md`](plan.md)：系统设计与验收口径
-- [`architecture.md`](architecture.md)：内核分层、权限与运行时约定
-- [`plugin-contract.md`](plugin-contract.md)：模块接入契约
-- [`retry.md`](retry.md)：重试、门禁与 Copilot
-- [`harness-adoption.md`](harness-adoption.md)：已落地的 Harness 机制
-- [`../modules/demo-service/README.md`](../modules/demo-service/README.md)：示例插件用法
+## Historical snapshots
+
+[dry-run-demo](../runs/snapshots/dry-run-demo/) and [dry-run-mock](../runs/snapshots/dry-run-mock/) predate verified checkpoints. They illustrate the older ten-step format. Their P99 and QPS values are fixtures, not measurements. Do not resume from those directories; use a fresh path.

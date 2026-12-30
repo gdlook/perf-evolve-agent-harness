@@ -1,123 +1,152 @@
-# 架构
+# Architecture and data flow
 
-系统按生产级 Agent 内核建设，覆盖 Agent、RAG、工具调用、工作流、AI Copilot 和 Context Engineering。内核与业务解耦：编排、状态、记忆、权限和工具审计放在 `framework/`；编译、部署、压测等命令只出现在模块目录。
+**English** · [简体中文](architecture.zh-CN.md) · [Project home](../README.md)
 
-## 设计原则
+The [orchestrator](../framework/orchestrator.py) controls the order of operations. A role proposes a decision, the host validates it, and a module script performs the domain work. This separates the question “what should we try?” from “what is allowed to run?”
 
-- **确定性编排**：OrchestratorAgent 用 Python 推进状态机，不把步骤推进交给模型。
-- **已提交检查点**：成功步骤保存路径和内容摘要，仅在两者与状态一致时跳过。文件存在不表示验证通过。
-- **单写者**：只有 Orchestrator 写 `state.json` 和长期记忆。
-- **角色只交接产物**：Diagnoser、Planner、Executor、Verifier、Reviewer 不靠长对话传状态。
-- **命令与内核分离**：模块自己声明命令和脚本；内核只负责加载、执行、审计、重试和门禁。
-- **Runtime 可替换**：默认后端是 `codex` / `claude`，缺失时降级，不把内核绑死在某一个 CLI 上。
-
-## 分层
+## Layers and ownership
 
 ```mermaid
-flowchart TB
-  subgraph framework [GenericFramework]
-    Orch[OrchestratorAgent]
-    Loader[ModuleLoader]
-    Runtime[AgentRuntime]
-    Ctx[ContextAssembler]
-    Mem[MemoryRetriever]
-    Gate[GateEngine]
-    Retry[RetryEngine]
+flowchart LR
+  subgraph Workflow
+    O[Orchestrator] --> L[ModuleLoader]
+    O <--> S[StateStore]
+    O <--> C[Copilot]
+    O --> D[Decision schema]
   end
-  subgraph roles [RoleAgents]
-    Diag[DiagnoserAgent]
-    Plan[PlannerAgent]
-    ExecA[ExecutorAgent]
-    Verify[VerifierAgent]
-    Review[ReviewerAgent]
+  subgraph Reasoning
+    A[RoleAgent] --> X[ContextAssembler]
+    X --> R[Retriever]
+    A --> M[AgentRuntime]
   end
-  subgraph backends [RuntimeBackends]
-    Codex[codex]
-    Claude[claude]
+  subgraph Execution
+    T[RetryPolicy] --> F[ToolRunner]
+    T --> J[JobRegistry]
+    F --> P[Module scripts]
+    J --> P
+    P --> V[Artifacts and verdicts]
   end
-  subgraph plugin [ModulePlugin]
-    Manifest[module.yaml]
-    Tools[commands.yaml]
-    Scripts[scripts]
-  end
-  Orch --> Loader
-  Orch --> Runtime
-  Orch --> Ctx
-  Orch --> Mem
-  Orch --> Gate
-  Orch --> Retry
-  Runtime --> Diag
-  Runtime --> Plan
-  Runtime --> ExecA
-  Runtime --> Verify
-  Runtime --> Review
-  Diag --> Claude
-  Plan --> Codex
-  Review --> Claude
-  Verify --> Claude
-  Loader --> Manifest
-  Manifest --> Tools
-  Tools --> Scripts
-  Scripts --> Artifacts[RoundArtifacts]
-  Artifacts --> Orch
+  O --> A
+  A --> D
+  O --> T
+  V --> O
+  O --> W[MemoryStore]
 ```
 
-- **OrchestratorAgent**：独占推进状态机，写 `state.json`（`framework/orchestrator.py`）
-- **Role Agent**：诊断、方案、改代码、验证、评审（`framework/agents/`）。`commands.yaml` 里声明了角色的步骤，由 Orchestrator 调用对应 Role Agent。
-- **Agent Runtime**：可替换后端，默认 `codex` / `claude`（`framework/agents/runtime.py`）
-- **模块插件**：`module.yaml` + `commands.yaml` + SLO / 基线 / 脚本
+The diagram separates the decisions made by a role from the state transitions made by the host. For instance, `reviewer` may recommend another attempt, but the orchestrator decides whether the budget and any prior external writes permit it. A plugin can produce a measurement; it cannot create a valid checkpoint merely by leaving a file on disk.
 
-默认 Runtime 映射：
+### Role responsibilities and declared permissions
 
-- Planner / Executor：`codex`
-- Diagnoser / Reviewer / 日志文本：`claude`
-- 编译、上传、压测：只走模块工具
+The following matrix reflects [the role definitions](../framework/agents/permissions.py). It describes actions checked by the framework, not process privileges. A role's permission to request a tool is not permission to invent a command.
 
-模块可在 `module.yaml` 的 `runtime` 中覆盖映射。开启 `decision_loop` 后，离线测试使用 `OfflineRuntime`；普通模块 dry-run 使用 `FakeRuntime`。模型按角色输出结构化决策，经 JSON Schema 校验后由插件消费，Verifier 和 Reviewer 的决定直接由内核处理。Planner 可请求只读探针并根据反馈调整选择。`digest` 完成后，Orchestrator 将结论写入运行目录和模块记忆。门禁失败或产物声明 `need_human` 时自动挂起，状态变为 `blocked_human`。详见[插件契约](plugin-contract.md)。
+| Role | Declared actions | Responsibility in a run |
+|---|---|---|
+| `orchestrator` | `write_state`, `write_memory`, `run_tool`, `hang`, `resume` | Validate, schedule, commit and retain outcomes. |
+| `diagnoser` | `read_obs`, `read_memory`, `write_artifact` | Name a plausible cause based on observations. |
+| `planner` | `read_memory`, `write_artifact` | Select a strategy; the host runs requested probes. |
+| `executor` | `write_code`, `write_artifact`, `run_tool` | Select a permitted implementation parameter in the demo. |
+| `verifier` | `run_tool`, `write_artifact` | Assess evidence of activation and correctness. |
+| `reviewer` | `read_obs`, `write_artifact` | Assess measurements and the passing verdict. |
+| `copilot` | `hang`, `resume`, `read_state` | Record an operator's decision and note. |
 
-## 内核目录
+The [memory store](../framework/memory/memory.py) checks the writer role. A reviewer does not have `write_code`, and an executor does not have `write_memory`. The [role tests](../tests/test_phase2.py) exercise these checks. CLI processes and plugin scripts are separate trust boundaries; the matrix does not restrict their operating-system access.
 
-- `framework/orchestrator.py`：入口，加载模块并按步骤推进
-- `framework/workflow/`：`loader.py`、`state.py`、`retry.py`、`copilot.py`、`gates.py`
-- `framework/tools/`：`tools.py`、`jobs.py`、`spill.py`、`audit.py`
-- `framework/agents/`：`agents.py`、`runtime.py`、`permissions.py`
-- `framework/memory/`：`memory.py`、`retrieval.py`、`context.py`
-- `framework/schemas/`：模块与状态 JSON Schema
-- 入口：`PYTHONPATH=. python3 -m framework.orchestrator`（`python3 -m framework` 等价）
+## Decision loop
 
-运行时向模块脚本注入：
+```mermaid
+flowchart TD
+  Start[restore_env + observe] --> D[diagnose]
+  D --> P[plan]
+  P -->|inspect| I[read-only probe]
+  I -->|observation| P
+  P -->|candidate| E[implement]
+  E --> C[verify_effect + verify_func]
+  C -->|checks pass| V[verify]
+  V -->|accept| B[bench]
+  B --> G[gate_and_decide]
+  G -->|PASS| R[review]
+  R -->|accept| End[digest]
+  V -->|replan| F[feedback + budget check]
+  G -->|CONTINUE| F
+  R -->|replan| F
+  F -->|budget available| P
+  F -->|limit reached| H[blocked_human]
+  C -->|failure| H
+  G -->|ROLLBACK / EARLY_ABORT| H
+  R -->|reject| H
+  V -->|reject| H
+```
 
-- `HARNESS_RUN_DIR`：本轮产物目录
-- `HARNESS_DRY_RUN`：是否 dry-run
-- `HARNESS_MODE`：`blind` 或 `replay`
+This is the demo's normal path. A role can also request human input. The base workflow omits `verify` and `review`. The planner's probe loop is bounded separately from the number of attempts.
 
-## 权限
+## Components
 
-| 角色 | 允许动作 |
-|---|---|
-| orchestrator | 写状态、写记忆、跑工具、挂起、恢复 |
-| diagnoser | 读观测、读记忆、写产物 |
-| planner | 读记忆、写产物 |
-| executor | 改代码、写产物、跑工具 |
-| verifier | 跑工具、写产物 |
-| reviewer | 读观测、写产物 |
-| copilot | 挂起、恢复、读状态 |
+- [Module loader](../framework/workflow/loader.py) validates the manifest and command map against [JSON schemas](../framework/schemas/), checks step ordering and rejects conflicting artifact paths. Module scripts and measurement policy live under `modules/`.
+- [RoleAgent](../framework/agents/agents.py) assembles context and records the runtime response in `agents/<step>.json`. [Decision schemas](../framework/workflow/decisions.py) restrict the planner to available probes and candidates and bind the executor to the chosen candidate. An invalid response stops execution before the plugin consumes it.
+- [ToolRunner](../framework/tools/tools.py) runs foreground commands. Completed subprocess calls record the command, role, duration, exit code and output previews in `tool_call.jsonl`. Large outputs spill to `spill/`. [JobRegistry](../framework/tools/jobs.py) runs long jobs on a worker thread and emits start and completion events. The orchestrator waits for the job before advancing.
+- [Copilot](../framework/workflow/copilot.py) records human decisions. A human `reject` ends the run; an agent `reject` requests human review. See [recovery rules](retry.md).
 
-Executor 不能写记忆，Reviewer 不能改代码。
+## Runtime selection
 
-## 已落地能力
+[Runtime selection](../framework/agents/runtime.py) honors an injected runtime first. Otherwise the CLI's `--dry-run` uses `OfflineRuntime` for a decision loop and `FakeRuntime` for ordinary role steps. Offline responses are deterministic test fixtures.
 
-- 默认可配置的 10 步状态机与有摘要的检查点
-- 跨 Session 从 `state.json` 和已有产物续跑
-- 工具流水线：执行、超时、spill、`tool_call.jsonl` 审计
-- 长任务 jobs，完成后写 `job_completed`
-- TRANSIENT 重试与 RESULT_UNKNOWN 不重试
-- Role Agent 契约与可替换 Runtime
-- RAG 检索：blind 只返回非答案条目，replay 可返回已验证方案
-- 上下文装配只给任务状态、摘要、证据引用和召回结果
-- Copilot：`blocked_human` 挂起后可按原步骤恢复
-- `--module modules/demo-service` 可 dry-run 五角色 12 步并按反馈重规划
-- replay 夹具、SLO / 功能门禁、坏版本拦截
-- mock 第二模块可在不改 `framework/` 的情况下接入
+For live runs the demo maps planner and executor to `codex exec`, and diagnoser, verifier and reviewer to `claude -p`. The selector may fall back to another installed CLI. Check `runtime` in the role artifact to see which backend actually ran. A missing backend or malformed response is not treated as a successful decision.
 
-更完整的目标与验收见 [`plan.md`](plan.md)，当前进度见 [`STATUS.md`](STATUS.md)。
+## Context and memory
+
+The [retriever](../framework/memory/retrieval.py) reads JSONL entries, filters by module, scores keyword matches and returns up to five hits by default. `blind` excludes records marked `answer: true`; `replay` allows them. This is a metadata filter, not an isolation guarantee or vector search.
+
+The [context assembler](../framework/memory/context.py) supplies task metadata, observation summaries, evidence paths and retrieval results. Decision steps additionally receive the goal, output schema, candidates, inspection results, feedback and any approval note. Committed JSON artifacts up to 8 KiB are included directly; larger or non-JSON artifacts are represented by a path and checksum.
+
+On `digest`, the orchestrator records the outcome in `memory.jsonl` and, if the module has a memory directory, `memory/entries.jsonl`. The digest ID is derived from the module and absolute run directory. Repeating the same digest does not append a second record.
+
+### What each role sees
+
+The base `task_state` contains `module`, `step`, `slo`, `baseline` and `status`, rather than the full execution history. When available, the orchestrator extracts `hotspot`, `summary` and `mechanism` from `obs/summary.json` for retrieval. If no observation is available, it can use the step name as a query.
+
+The retriever normalizes case, splits the query on whitespace and underscores and counts matching terms across `kind`, `mechanism`, `text` and `id`. Entries for other modules are excluded unless shared. Ties are resolved by ID. The role receives only `id`, `kind`, `text` and `evidence` for each hit.
+
+For the bounded loop the host adds these fields:
+
+- `goal` and `output_schema` describe this invocation, including allowed choices. The schema changes after a probe is used or the planner selects a candidate.
+- `evidence` maps committed step names to JSON or references. `observations` contains successful inspections for this attempt only.
+- `attempt` starts at zero. `feedback` contains the source and reason for each replan plus available results from `plan`, `verify`, `bench`, `gate_and_decide` and `review`. A verifier that requests replanning before measurement will have no benchmark for that attempt.
+- `approval` contains the approved step and operator note, if applicable. Committing the step clears it.
+
+### Example: a planner requests evidence
+
+```mermaid
+sequenceDiagram
+    participant O as Orchestrator
+    participant P as Planner
+    participant T as ToolRunner
+    participant M as Module
+    O->>P: diagnosis + candidates + available_probes
+    P-->>O: inspect profile_keys
+    O->>T: validated probe name
+    T->>M: configured command
+    M-->>T: profile.json
+    T-->>O: exit status
+    O->>P: observations + narrowed output_schema
+    P-->>O: candidate cache
+    O->>M: run plan script
+    M-->>O: plan.json
+    O->>O: compare candidate and commit checksum
+```
+
+The second request cannot repeat `profile_keys` within this attempt. The planner artifact is overwritten by the later response, while `agent_decision` events preserve the sequence. The module's `plan.json` must match the candidate before the executor is called.
+
+## Durable state and trust boundary
+
+[StateStore](../framework/workflow/state.py) replaces `state.json` via a temporary file. A committed step records its artifact path and SHA-256. The event log is an audit trail, not the source of checkpoint validity. Live job threads are not persisted.
+
+Use one writer per run directory. [Role permissions](../framework/agents/permissions.py) govern framework actions such as writing memory or requesting approval; they do not sandbox CLI processes or plugin scripts. Only load trusted modules.
+
+### Checkpoint lifecycle
+
+1. On startup, the host compares the module name, the offline flag, retrieval mode and a fingerprint of the manifest, commands, SLO and baseline. This fingerprint is not a hash of the service binary or script source. Preserve those separately when comparing runs.
+2. A command removes the prior uncommitted output at its declared path before execution. The host checks exit status, required outputs and business verdicts. Only then does it record the path, summary and checksum in `steps_done`.
+3. On restart, previously committed steps are checked before a `step_skipped` event is emitted. A missing digest in an old snapshot is not implicitly trusted. Start a new run instead.
+4. Replanning removes checkpoints from `plan` onward and clears inspection and approval state. Earlier evidence is retained. A previous external write in the part to be repeated prevents automatic replay.
+
+See the [plugin contract](plugin-contract.md) for the exact command environment, and [failure handling](retry.md) for actions permitted after a block.

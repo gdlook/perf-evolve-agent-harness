@@ -1,23 +1,60 @@
-# demo-service 示例插件
+# Demo: optimize repeated lookups
 
-本地案例：按顺序对 512 个键评分，其中只有 32 个不同的键。目标是在每项得分及其顺序完全一致的前提下，把底层计算次数降到基线的 50% 以下或等于 50%。不需要外部服务。
+**English** · [简体中文](README.zh-CN.md) · [Project home](../../README.md)
 
-运行：
+The [workload](scripts/workload.py) scores 512 keys in input order. Only 32 keys are distinct. Can we avoid repeated computation without changing any score or its position?
 
-```bash
-cd perf-evolve-agent-harness
-PYTHONPATH=. python3 -m framework.orchestrator \
-  --module modules/demo-service \
-  --run-dir runs/demo-service/round_001 \
-  --dry-run
+## Run the demo
+
+From the repository root with [dependencies](../../requirements.txt) installed:
+
+```shell
+python -m framework --module modules/demo-service --run-dir runs/demo-service/first --dry-run
 ```
 
-`--dry-run` 用确定性角色替代模型，**仍执行本地计算**。`restore_env` 的构建记录是示例占位；`bench.json` 的调用次数和 31 次计时中位数来自本地 Python 计算，不是线上压测。运行会记录本轮记忆，并向模块 `memory/entries.jsonl` 追加 digest。去掉 `--dry-run`、换新目录并准备好对应 CLI 后，可让模型做相同范围内的决策。模型的 JSON 不合法时停止，不猜测意图。
+`--dry-run` uses deterministic roles, but the Python workload actually runs. The build entry in `restore_env` is a placeholder. No production binary is modified or deployed. The run writes artifacts and appends a digest to `memory/entries.jsonl`. Use a disposable copy to keep the repository clean.
 
-1. Diagnoser 根据观测返回 `mechanism`。Planner 可用 `{"action":"inspect","tool":"profile_keys"}` 查询键分布，再选择 `cache` 或 `batch`。
-2. Executor 只选择当前方案的参数。`implement.json` 是实际执行配置，`diff.patch` 展示它与基线的差异。插件不把模型输出当脚本运行。
-3. 分别验证配置是否生效，以及空输入、负数、重复键、跨批次和逆序等六组输入的逐项结果。Verifier 独立读取证据，随后才进入测量。
-4. LRU 容量 64 时计算 32 次，按 128 个键分批去重时计算 128 次；容量 16 或分批大小 32 时仍计算 512 次，门禁发出 `CONTINUE`，要求重新规划。耗时仅供参考，不作为自动化测试阈值。
-5. Reviewer 接收通过门禁的候选与实测数据。只有通过复核才写 `digest`。可从 `state.json` 的 `feedback` 和 `events.jsonl` 查看重规划前的方案、原因、角色决策和探针事件。
+## Follow one candidate
 
-运行 `python -m unittest tests.test_decision_loop -v` 可复验两种候选、低收益重规划、拒绝、超限、写入结果未知及损坏检查点等场景。这些测试注入了角色响应，不衡量真实大模型的正确率。
+1. `restore_env`, `observe`, `diagnose`: prepare the demo, capture baseline work and identify the bottleneck. Inspect `obs/summary.json` and `diagnosis.json`.
+2. `plan`, `implement`: the planner may request `profile_keys` to inspect key distribution. The executor chooses a permitted parameter. `implement.json` drives the workload; `diff.patch` illustrates the configuration change.
+3. `verify_effect`, `verify_func`, `verify`: check that three identical keys need only one fetch. Compare all scores against the baseline on six inputs, including empty, negative, repeated, cross-batch and reversed cases. The verifier independently reviews the evidence.
+4. `bench`, `gate_and_decide`: measure baseline and candidate over 31 iterations each. `bench.json` contains `fetches` and `median_ms`. The [gate](scripts/gate.py) uses the [fetch ratio target](slo.yaml), not wall-clock time.
+5. `review`, `digest`: after `PASS`, the reviewer evaluates the measured result. An accepted run records the outcome in memory. `events.jsonl` records role decisions; `state.json` retains feedback across attempts.
+
+## Interpret the numbers
+
+The [manifest](module.yaml) allows two strategies. Both must reproduce the baseline output and perform at most 256 underlying computations, half of 512.
+
+- `cache`, capacity 64: 32 fetches. All distinct keys fit in the LRU cache. This is the first offline choice.
+- `batch`, block size 128: 128 fetches. Each of four blocks contains 32 unique keys.
+- `cache` with 16 entries or `batch` with 32 keys: 512 fetches. The working set exceeds the cache, or each block has no duplicates. The gate returns `CONTINUE`, sending evidence back to the planner. The demo allows one probe per attempt and two replans.
+
+## Reproduce a low-value candidate
+
+The default offline run chooses a good cache size on its first attempt. To exercise replanning without changing the module or calling a live model, run the focused integration test from the repository root:
+
+```shell
+python -m unittest tests.test_decision_loop.LoopTest.test_replan_uses_measured_feedback -v
+```
+
+The test runs a temporary copy of the module. It injects a 16-entry cache for the first attempt. A short sequence of identical keys proves the cache is active, but the real working set has 32 keys. After one traversal every key has been evicted before reuse. The benchmark therefore reports 512 fetches and the ratio is 1.0.
+
+`CONTINUE` preserves the first candidate and measurements in `feedback`. The offline planner then chooses `batch` with blocks of 128 keys. Four blocks times 32 unique keys yield 128 fetches, a ratio of 0.25. This demonstrates a working feedback path; it does not measure the reasoning quality of a live planner.
+
+## Artifact guide
+
+- `agents/diagnose.json` and `diagnosis.json`: compare the role response with the formal explanation and retrieved evidence.
+- `profile.json`, `agents/plan.json` and `plan.json`: inspect the optional key profile and the candidate actually chosen.
+- `implement.json` and `diff.patch`: the first drives execution; the second explains the configuration change. The patch is not applied to a service repository.
+- `effect.json`, `func.json`, `verification.json`: separate evidence of activation, output parity and the verifier's judgment.
+- `bench.json`, `verdict.json`, `review.json`, `digest.json`: measurement, gate, independent review and final summary. A blocked run may have only a prefix of these files.
+
+## Replay and test
+
+```shell
+python -m framework --module modules/demo-service --run-dir runs/demo-service/replay --mode replay --dry-run
+python -m unittest tests.test_decision_loop -v
+```
+
+Replay loads [the observation fixture](replay/baseline_obs.json) and permits marked answers in retrieval. Its service metrics are examples, not current measurements. The tests inject role responses to exercise different paths. They do not measure live model quality. See [recovery](../../docs/retry.md) and [plugin contracts](../../docs/plugin-contract.md).

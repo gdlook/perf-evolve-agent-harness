@@ -1,198 +1,143 @@
-# 生产级性能自动演进 AI Agent 系统
+# Design goals and acceptance criteria
 
-## 目标与边界
+**English** · [简体中文](plan.zh-CN.md) · [Project home](../README.md)
 
-建设一套生产级系统，覆盖 **Agent、RAG、工具调用、工作流、AI Copilot** 的核心链路，把人工性能优化全流程做成可恢复、可审计、可召回、可授权的闭环：观测、诊断、方案、改代码、编译部署、流量回放与压测、功能验证、门禁决策、经验回写。
+The first milestone is a testable decision loop. A successful run must demonstrate that a decision changed the executed work, the output remained correct, and the evidence justified accepting the candidate.
 
-**demo-service 是第一个示例模块**，用来验证这套系统能否跑通完整闭环，并把过程经验沉淀成可迁移资产。Agent 编排、RAG 召回、工具层、工作流、Copilot 介入和 Context Engineering 都不绑死在示例模块上，后续模块按插件接入。
+## Problem and scope
 
-当前交付是**通用生产内核 + 示例插件 + 回放验收**。真实多轮压测不在当前范围内。
+In a manual tuning session, an engineer reads a profile, proposes a change, builds it, compares outputs, runs a benchmark and decides whether to keep the change. A second engineer needs to know which binary ran, which data was used, what had already been ruled out and why the candidate was accepted. A chat transcript alone rarely answers all four questions.
 
-当前示例 SLO 写在 `modules/demo-service/slo.yaml`：同一批输入下，结果一致且底层调用次数不超过基线的 50%。本地计时仅供参考，历史快照的服务端指标是夹具。
+The long-term objective is a workflow covering observation, diagnosis, constrained changes, builds, deployment, traffic replay, functional validation, benchmarking, review and memory. Not every service needs every step. The harness provides common decision and recovery mechanics; integrations must supply the domain-specific implementation.
 
-生产级验收口径：
+**What is delivered now:** a single-writer Python orchestrator, configurable role runtimes, local module commands, structured retrieval, operator intervention, two runnable example workflows and a local measurement case. The demo changes a configuration, not application source code. It does not upload a binary, replay live requests or merge changes into another repository.
 
-- **Agent**：多角色 Agent 按契约协作，Runtime 可替换
-- **工作流**：状态机可跨 Session 续跑，失败可分类重试或挂起
-- **工具调用**：编译、部署、压测等工具可审计，命令、产物、退出码、错误类、耗时齐全
-- **RAG**：按当前观测召回同类诊断、已排除方向、已验证方案，并带回证据路径
-- **AI Copilot**：触及高风险约束、方向冲突、查证失败时挂起，由人审批后继续
-- **Context Engineering**：上下文构建、任务状态建模、检索召回、短期与长期记忆、权限控制全部落地
-- 其他模块不改内核即可接入
+## Design principles
 
-知识策略采用双模式：
+### Keep the workflow outside the model
 
-- **blind（默认演进）**：只给测量方法、工具、高风险约束、SLO；禁止读历史优化结论。
-- **replay（回放验收）**：允许读历史观测与已验证方案，检验 Diagnoser / Planner 能否判出已知机制。
+The model is useful where several plausible mechanisms compete, additional evidence could change the decision, or a reviewer must assess an ambiguous result. Checking a return code, enforcing a limit or verifying that the outputs match should remain deterministic. A prompt should never be the only place a mandatory condition is stated.
 
-## 设计思路
+### Separate a run from an attempt
 
-系统按“确定性编排 + 角色分工 + 已验证检查点”建设，避免把整条链路交给一次长对话。
+A run has a module, a directory, a mode and a configuration. An attempt is one candidate inside that run. Inspecting the workload is part of planning; retrying an interrupted read is part of a command. Neither action is a new candidate. This distinction keeps measurement counts and operator decisions interpretable.
 
-- Orchestrator 独占推进状态机。未提交、校验失败的产物不能作为续跑依据。
-- 中断后从 `state.json` 和已有产物续跑，已完成步骤直接跳过。
-- 角色之间只交接结构化产物。
-- 模块自己声明命令和脚本；内核只负责加载、执行、审计、重试和门禁。
-- 诊断和方案必须先检索记忆；blind 模式看不到历史答案。
-- 功能与性能门禁拆开：一致性校验失败记 `ROLLBACK`；性能无收益记 `EARLY_ABORT`。
-- 默认自动推进；高风险约束、方向冲突、写操作结果不明时挂起。
-- 超大工具输出落盘 spill，角色上下文只保留任务状态、证据路径和召回结果。
+### Make independent decisions independently testable
 
-## 生产级能力
+A valid JSON response proves only that a role followed the response format. A matching plan proves that the plugin honored the candidate. An effect test proves the changed path was exercised. A parity test establishes the checked outputs. Only the benchmark can establish the measured difference. No single artifact proves all five.
 
-**Agent**
-
-- 多角色 Agent：Orchestrator / Diagnoser / Planner / Executor / Verifier / Reviewer
-- 角色之间只交接结构化 artifact，不靠长对话传状态
-- Runtime 可替换；默认后端是 `codex` / `claude`
-- 模块可在 `module.yaml` 按角色指定模型：设计和编码用更强模型，日志和查数据用普通模型
-
-**工作流**
-
-- 确定性 OrchestratorAgent 推进可配置步骤的状态机
-- 步骤幂等、轮级续跑、任务级读取长期记忆
-- 失败进入重试、查证、回滚或 Copilot 挂起
-
-**工具调用**
-
-- 编译、上传、部署、流量回放、压测、采集、一致性校验全部走模块 `commands.yaml`
-- 每次调用写 `tool_call.jsonl`
-- Role Agent 可以请求工具，但不能绕过审计直接操作生产环境
-
-**RAG**
-
-- 经验库按条目存储：诊断案例、已排除方向、已验证方案、测量陷阱
-- DiagnoserAgent / PlannerAgent 先召回再生成；召回结果必须带回证据路径
-- replay 时检查是否命中同类案例，blind 时检查是否泄漏历史答案
-
-**AI Copilot**
-
-- 系统默认自动推进；人只在触及高风险约束、方向冲突、RESULT_UNKNOWN 查证失败时介入
-- 挂起时保留完整任务状态、候选方案、证据和建议动作
-- 人的决定写回任务状态和长期记忆
-
-**Context Engineering**
-
-- 按角色装配上下文，只给任务状态、检索结果、证据摘要和允许读取的路径
-- 短期记忆：本轮 `obs/`、当前候选、本轮失败原因
-- 长期记忆：跨轮决策与诊断，由 OrchestratorAgent 在门禁后写入
-- 按角色限制读路径、写路径、工具集和是否可见历史答案
-
-## 架构
+## System design
 
 ```mermaid
 flowchart TB
-  subgraph framework [GenericFramework]
-    Orch[OrchestratorAgent]
-    Loader[ModuleLoader]
-    Runtime[AgentRuntime]
-    Ctx[ContextAssembler]
-    Mem[MemoryRetriever]
-    Gate[GateEngine]
-    Retry[RetryEngine]
-  end
-  subgraph roles [RoleAgents]
-    Diag[DiagnoserAgent]
-    Plan[PlannerAgent]
-    ExecA[ExecutorAgent]
-    Verify[VerifierAgent]
-    Review[ReviewerAgent]
-  end
-  subgraph backends [RuntimeBackends]
-    Codex[codex]
-    Claude[claude]
-  end
-  subgraph plugin [ModulePlugin]
-    Manifest[module.yaml]
-    Tools[commands.yaml]
-    Scripts[scripts]
-  end
-  Orch --> Loader
-  Orch --> Runtime
-  Orch --> Ctx
-  Orch --> Mem
-  Orch --> Gate
-  Orch --> Retry
-  Runtime --> Diag
-  Runtime --> Plan
-  Runtime --> ExecA
-  Runtime --> Verify
-  Runtime --> Review
-  Diag --> Claude
-  Plan --> Codex
-  Review --> Claude
-  Verify --> Claude
-  Loader --> Manifest
-  Manifest --> Tools
-  Tools --> Scripts
-  Scripts --> Artifacts[RoundArtifacts]
-  Artifacts --> Orch
+  Inputs[Manifest + baseline + objectives] --> Run[Run state]
+  Run --> Obs[Observe and diagnose]
+  Methods[Methods and evidence] --> Obs
+  Obs --> Plan[Plan a candidate]
+  Plan --> Apply[Apply allowed change]
+  Apply --> Check[Check effect and parity]
+  Check -->|verified| Measure[Measure comparable work]
+  Measure --> Gate[Apply objective]
+  Gate -->|target missed| Budget[Check remaining attempts]
+  Budget -->|allowed| Plan
+  Gate -->|passed| Review[Independent review]
+  Review -->|accepted| Digest[Persist outcome]
+  Review -->|revise| Budget
+  Check -->|failed| Hold[Operator intervention]
+  Budget -->|exhausted| Hold
+  Digest -.->|future replay| Methods
 ```
 
-分层约定：
+The [architecture guide](architecture.md) maps these responsibilities to code. The [plugin contract](plugin-contract.md) specifies the machine-readable steps and response formats. The following sections explain the intended behavior, trade-offs and acceptance evidence.
 
-- **framework/**：状态机、产物校验、门禁、重试、Agent Runtime、上下文装配、记忆检索、单写者、角色契约。禁止写死模块名、编译命令，也禁止写死某一个 CLI 名称作为唯一后端。
-- **modules/_template/**：新模块接入脚手架。
-- **modules/demo-service/**：示例插件，包含编译、部署、压测、采集、一致性校验的 dry-run 命令契约。
-- **modules/_mock/**：内核 dry-run 用的假模块。
-- 其他模块只需新增 `modules/<name>/`。
+## Phase 1: bounded optimization
 
-默认 Runtime 映射：
+1. **Make decisions observable.** Inject two valid role responses into the same workload. Require distinct plans, configuration patches and measured work counts, not just different agent transcripts.
+2. **Maintain correctness.** Verify that the selected configuration is active. Compare every output against the baseline before measuring. Keep model review separate from deterministic checks.
+3. **Use feedback.** A low-value candidate should trigger a new plan with prior evidence. Limit probes and replans, preserve the budget across restarts, and stop when it is exhausted.
+4. **Recover deliberately.** Resume committed work without treating stale files as success. Never turn a rejection or failed gate into success on restart. Require reconciliation for uncertain external writes.
+5. **Keep the core reusable.** The ten-step mock must still run without a decision loop. A new plugin supplies configuration, commands and artifacts without editing the framework.
 
-- OrchestratorAgent：确定性 Python
-- PlannerAgent / ExecutorAgent：`codex`
-- DiagnoserAgent / ReviewerAgent / 日志文本：`claude`
-- 编译 / 上传 / 压测：只走模块工具
+## Capability requirements and verification
 
-## 单轮闭环
+### 1. Role agents and runtime routing
 
-仅跳过已提交、产物摘要一致的步骤。以下为默认步骤，决策闭环在功能验证和门禁后分别增加独立验证与评审。
+Separate diagnosis from solution selection. A diagnosis such as “repeated fetches dominate” leaves room for several remedies; binding it immediately to one cache size prevents a meaningful comparison. The planner chooses the strategy, the executor selects a valid parameter, and the plugin owns implementation details.
 
-1. `restore_env`
-2. `observe`
-3. `diagnose`
-4. `plan`
-5. `implement`
-6. `verify_effect`
-7. `verify_func`
-8. `bench`
-9. `gate_and_decide`
-10. `digest`
+Use independent verifier and reviewer calls for different questions. The verifier asks whether the change works and preserves behavior. The reviewer asks whether the measurements support accepting it. They may use the same backend; independence here refers to invocation, role and evidence, not separate model providers.
 
-功能验证与性能门禁拆开：一致性校验失败 `ROLLBACK`；性能无收益记 `EARLY_ABORT`，禁止重试刷指标。
+**Verification:** compare the same workload with different injected decisions. Check the formal plan, configuration diff, measured fetch count and role invocation order. Reject candidates outside the declared set before executing the module.
 
-## 目录结构
+### 2. Workflow and recovery
 
-- `README.md`：设计目标、架构、运行方式和模块接入
-- `docs/`：架构、插件契约、重试、借鉴与计划
-- `framework/`：通用内核
-- `modules/_template/`：新模块模板
-- `modules/demo-service/`：示例插件
-- `modules/_mock/`：假模块
-- `runs/`：运行产物
-- `tests/`：内核单测、插件契约测试、mock 第二模块接入测试
+Keep the last committed result separate from the current command. A process may fail after writing output but before confirming success. Restart from the first uncommitted step, verify previous checksums and never infer approval from the presence of a verdict file.
 
-## 重试与异常
+**Verification:** stop after planning, resume in another process and verify that completed work is skipped. Change a committed artifact in a disposable copy; the run must block. Interrupt a marked write; the run must request reconciliation rather than issue another write.
 
-- TRANSIENT：超时 / 429 / 5xx，指数退避，最多 3 次
-- RESULT_UNKNOWN：发布 / 流量切换 / 改配置超时，禁止自动重试
-- FATAL：编译失败、开关未生效，立即失败
-- CAPACITY：pool exhausted / OOM，换参数后作为新实验
-- NEED_HUMAN：触及高风险约束或方向冲突，挂起
-- ENV_DRIFT：换机 / 换驱动 / 换运行时，作废 baseline
-- GATE_FAIL：门禁不通过，回滚后下一候选
+### 3. Tool pipeline and long jobs
 
-细节见 [`retry.md`](retry.md)。
+Builds, profiling and load generation have different failure modes. A command specification should make its result, timeout and side effects explicit. Prefer small structured outputs with references to large logs. An operator should be able to identify the step that failed without reading the whole conversation.
 
-## 验收
+The local job registry helps track a running benchmark but is not a durable queue. A production integration needs a stable job ID, a status lookup and cancellation semantics before it can safely reconnect to work after a restart.
 
-- 指定 `--module modules/demo-service` 能 dry-run 完整 12 步，中断后可从 `state.json` 续跑
-- 每次工具调用都有审计记录
-- Role Agent 只通过契约读写 artifact；Runtime 可替换
-- Diagnoser / Planner 能按当前观测召回相关记忆，且 blind 模式召回不到历史优化答案
-- 角色上下文只含摘要和证据引用
-- Executor 无法写记忆或改门禁；Reviewer 无法直接改代码
-- 触及高风险约束或查证失败时挂起，恢复后从原步骤继续
-- 指定 mock 模块时，内核无需改代码
-- `framework/` 内检索不到模块专用命令字符串
-- replay 夹具能产出合法 `diagnosis.json`
+### 4. Retrieval and knowledge policy
+
+Distinguish measurement methods, constraints, verified solutions and excluded directions. For example, “measure cache misses over the same interval” is a method; “capacity 64 solved this trace” is a prior answer. Keep each entry tied to an evidence path and the relevant module.
+
+Run blind discovery and replay in different directories. Check the retrieved IDs before comparing outputs. The demo also changes the observation source in replay mode, so the two modes are not a controlled experiment on retrieval alone. A rigorous comparison would hold the observations fixed and vary only answer visibility.
+
+### 5. Context engineering and memory
+
+Keep three kinds of state distinct: evidence from this attempt, feedback from earlier attempts in this run, and reusable experience across runs. Probe results should expire after replanning, while the previous plan and measurements remain available as feedback. Only an accepted result should be summarized by the demo's final step.
+
+**Verification:** inspect the context sent to the next planner. It must contain the reason for the previous failure and the available measurements. A large output should be referenced rather than copied into every request. Repeating the final step must not duplicate the same digest.
+
+### 6. Human intervention and risk control
+
+Ask a person when the proposed scope is unclear, an independent reviewer rejects the evidence, or a write may already have taken effect. Preserve the reason, step and decision note. A rejection is a terminal decision by the operator; a request for another plan consumes the run's existing budget.
+
+Approval records are local workflow data. They do not establish the identity of an approver or enforce organizational authorization. A service that requires formal approval must integrate those controls separately.
+
+### 7. Module portability
+
+The [mock](../modules/_mock/) checks that basic orchestration works without an external model. The [template](../modules/_template/README.md) captures the minimum command layout. The [demo](../modules/demo-service/README.md) adds the optional decision loop. Keep service names, build commands and workload-specific thresholds out of the core.
+
+## Measurement and gate design
+
+### Establish a comparable baseline
+
+For a real service, record the source revision, loaded binary or model identifier, hardware, runtime, request distribution, concurrency, warm-up and measurement interval. A deployment command returning zero does not establish which version served a request. Verify the loaded version independently.
+
+The following is an **illustrative service SLO**, not the active demo target. It preserves the original service-oriented acceptance example for plugin authors.
+
+```yaml
+qps: 1000
+p99_ms: 10
+success_rate: 0.999
+```
+
+Collect throughput, server-side latency and successful requests over the same window. Do not average per-minute P99 values to approximate the full-window percentile. Use the request samples or a mergeable latency distribution. Keep the denominator and treatment of timeouts consistent across candidates.
+
+### Decide what to do with the evidence
+
+1. If the change did not take effect or the output differs, stop the candidate. Performance cannot compensate for a correctness failure.
+2. If the measured P99 exceeds the comparable baseline, the generic gate can return `EARLY_ABORT`, even when the absolute SLO is still met.
+3. If the objective is unmet, use `CONTINUE` to feed the measurement back. Do not repeat the same benchmark until it happens to pass.
+4. On `PASS`, review evidence before writing the final digest. For external systems, a rollback verdict and a confirmed rollback operation are different events.
+
+## Reproduce the acceptance checks
+
+```shell
+python -m unittest tests.test_decision_loop -v
+python -m unittest discover -s tests -v
+```
+
+The [demo](../modules/demo-service/README.md) uses 512 requests for 32 distinct keys. All output scores must match in order, and the candidate must perform at most half as many underlying fetches as the baseline. Timing is reported separately to avoid making host load a pass condition.
+
+## Before using a production service
+
+- Replace demo commands with trusted integrations. Define a comparable baseline, a representative workload, accuracy criteria, an explicit measurement window and service-specific SLOs.
+- Specify who may approve changes, how writes are deduplicated, how to reconcile ambiguous results and who performs rollback. Verify these procedures outside the offline fixture.
+- Evaluate live model choices on held-out cases. Track task quality, intervention rate, latency and cost separately from the optimized service's own performance.
+
+These are integration requirements, not claims about the demo. See [current status](STATUS.md) and the [plugin contract](plugin-contract.md).
