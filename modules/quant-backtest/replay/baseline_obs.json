@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "dry_run": true,
+  "bars": 1024,
+  "configs": 12,
+  "unique_series": 5,
+  "indicator_ops": 667900,
+  "series_computes": 24,
+  "hotspot": "IndicatorWindowScan",
+  "mechanism": "repeated_indicator_compute",
+  "summary": "12 grid configs share only 5 unique SMA series; baseline recomputes 24 series and scans 667900 window elements",
+  "source": "replay_fixture"
+}

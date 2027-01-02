@@ -1,0 +1,28 @@
+git_sha: quant-baseline
+git_sha_short: quant
+source: synthetic_fixed
+data_file: data/ohlcv_1024.csv
+data_sha256: 19d7fc924ccec2d70a25bcad18d20b0ed509280bbdba7c3a5bf23a7dc97a53ba
+bars: 1024
+grid:
+  rules: [A, B]
+  fast_windows: [5, 10, 20]
+  slow_windows: [30, 60]
+  configs: 12
+  unique_sma_series: 5
+metric:
+  name: indicator_ops
+  definition: number of price elements scanned while computing SMA series; counted deterministically
+  wall_clock: median_ms is observational only
+policy: keep strategy and backtest semantics unchanged; only avoid redundant indicator computation
+semantics:
+  signal: computed at bar t close from completed SMA(t); executed at bar t+1 open
+  rule_A: long when fast SMA > slow SMA
+  rule_B: long when fast SMA > slow SMA and close > slow SMA
+  fees: 0.1 percent per side, fractional all-in sizing
+  parity: positions, trades and trade_count exact; final_equity and max_drawdown within 1e-9 absolute
+rollback:
+  method: always run the baseline grid path (no cache, no block sharing)
+  steps:
+    - ignore implement.json candidate and parameter
+    - recompute both SMA series per config from scratch

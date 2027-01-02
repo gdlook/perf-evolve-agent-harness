@@ -10,6 +10,8 @@
 - [工作流](../tests/test_orchestrator.py)与[加载器](../tests/test_loader.py)：十步模拟流程、清单加载、暂停续跑及业务命令与框架分离。
 - [记忆与角色](../tests/test_phase2.py)及[插件集成](../tests/test_phase456.py)：检索模式、运行时选择、摘要写入、门禁判定与人工介入。
 - [工具测试](../tests/test_retry_tools_jobs.py)：瞬时错误重试、写结果未知、长输出落盘和后台任务事件。
+- [量化回测模块](../tests/test_quant_backtest.py)：网格指标缓存/分块候选、等价性校验、低价值候选触发重规划、数据校验失败拦截、暂停续跑、replay 检索及摘要幂等。
+- [量化真实快照模块](../tests/test_quant_real.py)：真实日线快照接入、快照契约校验、等价性全流程、低价值候选重规划、切片篡改与 manifest 漂移拦截。
 
 ## 分项交付状态
 
@@ -38,7 +40,7 @@ python -m unittest discover -s tests -v
 python -m framework --module modules/demo-service --run-dir runs/demo-service/status --dry-run
 ```
 
-第一阶段基线为 47 项测试通过，其中 16 项覆盖决策闭环。[示例](../modules/demo-service/README.zh-CN.md)成功时提交十二个步骤，测量对象为本地 Python 负载，不涉及线上部署、生产流量回放、外部回滚或自动合并代码。
+第一阶段基线为 58 项测试通过，其中 16 项覆盖决策闭环、7 项覆盖[量化回测模块](../modules/quant-backtest/README.zh-CN.md)、4 项覆盖[量化真实快照模块](../modules/quant-real/README.zh-CN.md)。[示例](../modules/demo-service/README.zh-CN.md)成功时提交十二个步骤，测量对象为本地 Python 负载，不涉及线上部署、生产流量回放、外部回滚或自动合并代码。
 
 ## 历史快照
 

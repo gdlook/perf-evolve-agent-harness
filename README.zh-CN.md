@@ -168,6 +168,7 @@ framework/
   schemas/                module.schema.json    commands.schema.json    state.schema.json
 modules/
   _mock/                  _template/            demo-service/
+  quant-backtest/         quant-real/
 runs/snapshots/
 tests/
 docs/
@@ -186,7 +187,7 @@ docs/
 
 ## 文档导航
 
-- [示例操作指南](modules/demo-service/README.zh-CN.md) · [当前状态与测试范围](docs/STATUS.zh-CN.md)
+- [示例操作指南](modules/demo-service/README.zh-CN.md) · [量化回测模块](modules/quant-backtest/README.zh-CN.md) · [量化真实快照模块](modules/quant-real/README.zh-CN.md) · [当前状态与测试范围](docs/STATUS.zh-CN.md)
 - [架构与数据流](docs/architecture.zh-CN.md) · [Harness 设计取舍](docs/harness-adoption.zh-CN.md)
 - [插件契约](docs/plugin-contract.zh-CN.md) · [模块模板](modules/_template/README.zh-CN.md)
 - [重试、门禁与恢复](docs/retry.zh-CN.md) · [设计目标与验收标准](docs/plan.zh-CN.md)

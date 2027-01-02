@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "dry_run": true,
+  "snapshot_id": "rawdata-2026-02-09",
+  "as_of": "2026-02-09",
+  "symbol": "sh600000",
+  "bars": 1024,
+  "start": "2021-11-23",
+  "end": "2026-02-09",
+  "configs": 12,
+  "unique_series": 5,
+  "indicator_ops": 667900,
+  "series_computes": 24,
+  "data_sha256": "9422c38db7d81f7e0d6e621ebaf4b81277e70eb64723a014a1cc3b6f3d1fb1c2",
+  "hotspot": "IndicatorWindowScan",
+  "mechanism": "repeated_indicator_compute",
+  "summary": "12 grid configs share only 5 unique SMA series; baseline recomputes 24 series and scans 667900 window elements",
+  "source": "replay_fixture"
+}

@@ -1,0 +1,22 @@
+{
+  "snapshot_id": "rawdata-2026-02-09",
+  "as_of": "2026-02-09",
+  "source": "quant1x RawData day bars (front-adjusted qfq)",
+  "raw_root": "D:/RawData",
+  "adjustment": "qfq",
+  "source_file": "D:/RawData/day/sh600/sh600000.csv",
+  "source_file_sha256": "e62f782af74feb0b0c4614a66dfcb16f1fe724253e754e84c47ceaf970fb37c6",
+  "symbols": [
+    {
+      "code": "sh600000",
+      "name": "浦发银行",
+      "file": "data/snapshot/sh600000.csv",
+      "sha256": "9422c38db7d81f7e0d6e621ebaf4b81277e70eb64723a014a1cc3b6f3d1fb1c2",
+      "bars": 1024,
+      "start": "2021-11-23",
+      "end": "2026-02-09",
+      "source_file_sha256": "e62f782af74feb0b0c4614a66dfcb16f1fe724253e754e84c47ceaf970fb37c6"
+    }
+  ],
+  "generator": "modules/quant-real/scripts/build_snapshot.py"
+}

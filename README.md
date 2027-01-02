@@ -168,6 +168,7 @@ framework/
   schemas/                module.schema.json    commands.schema.json    state.schema.json
 modules/
   _mock/                  _template/            demo-service/
+  quant-backtest/         quant-real/
 runs/snapshots/
 tests/
 docs/
@@ -186,7 +187,7 @@ docs/
 
 ## Documentation
 
-- [Demo walkthrough](modules/demo-service/README.md) · [Current status and test coverage](docs/STATUS.md)
+- [Demo walkthrough](modules/demo-service/README.md) · [Quant backtest module](modules/quant-backtest/README.md) · [Quant real snapshot module](modules/quant-real/README.md) · [Current status and test coverage](docs/STATUS.md)
 - [Architecture and data flow](docs/architecture.md) · [Harness design choices](docs/harness-adoption.md)
 - [Plugin contract](docs/plugin-contract.md) · [Module template](modules/_template/README.md)
 - [Retries, gates and recovery](docs/retry.md) · [Design goals and acceptance criteria](docs/plan.md)

@@ -1,0 +1,5 @@
+max_indicator_op_ratio: 0.5
+parity:
+  max_abs_tolerance: 1.0e-9
+  discrete_fields: exact
+notes: 主指标为指标窗口元素读取次数（确定性计数）；median_ms 仅作观测，不作为通过条件。

@@ -1,0 +1,8 @@
+{"id":"quant-real-method-observe","kind":"method","module":"quant-real","mechanism":"observe","text":"先校验真实日线快照的 manifest、切片 sha256 与日期区间，再记录基线 indicator_ops","evidence":"modules/quant-real/baseline.yaml","answer":false}
+{"id":"quant-real-method-metric","kind":"method","module":"quant-real","mechanism":"metric","text":"主指标按指标窗口元素读取次数计数，耗时 median_ms 只作观测","evidence":"modules/quant-real/slo.yaml","answer":false}
+{"id":"quant-real-method-grid","kind":"method","module":"quant-real","mechanism":"repeated_indicator_compute","text":"网格回测中同一 SMA 窗口序列会被多组配置复用，先检查唯一序列与访问次数","evidence":"modules/quant-real/replay/baseline_obs.json","answer":false}
+{"id":"quant-real-method-parity","kind":"method","module":"quant-real","mechanism":"parity","text":"等价性先比较逐 bar 仓位与成交列表，再比较期末权益和最大回撤","evidence":"modules/quant-real/baseline.yaml","answer":false}
+{"id":"quant-real-verified-cache","kind":"verified","module":"quant-real","mechanism":"series_cache","text":"LRU 缓存已计算的 SMA 序列且容量覆盖全部唯一序列时，工作量降到基线约 18%","evidence":"modules/quant-real/baseline.yaml","answer":true}
+{"id":"quant-real-verified-batch","kind":"verified","module":"quant-real","mechanism":"series_batch","text":"按配置分块并在块内共享 SMA 序列（块 6）时，工作量降到基线约 37%","evidence":"modules/quant-real/baseline.yaml","answer":true}
+{"id":"quant-real-excluded-small-cache","kind":"excluded","module":"quant-real","mechanism":"series_cache","text":"LRU 容量 2 在配置轮转下反复淘汰，工作量仍为基线约 89%，收益不足","evidence":"modules/quant-real/slo.yaml","answer":true}
+{"id":"quant-real-excluded-tolerance","kind":"excluded","module":"quant-real","mechanism":"parity","text":"不得通过放宽等价性容差、篡改快照或删除配置来换取门禁通过","evidence":"modules/quant-real/slo.yaml","answer":true}

@@ -1,0 +1,56 @@
+commands:
+  profile_grid:
+    command: ["python3", "scripts/workload.py"]
+    artifact: profile.json
+  restore_env:
+    command: ["python3", "scripts/restore_env.py"]
+    artifact: env.json
+    timeout_s: 30
+  observe:
+    command: ["python3", "scripts/observe.py"]
+    artifact: obs/summary.json
+    timeout_s: 30
+  diagnose:
+    command: ["python3", "scripts/diagnose.py"]
+    artifact: diagnosis.json
+    timeout_s: 30
+    role: diagnoser
+  plan:
+    command: ["python3", "scripts/plan.py"]
+    artifact: plan.json
+    timeout_s: 30
+    role: planner
+  implement:
+    command: ["python3", "scripts/implement.py"]
+    artifact: implement.json
+    timeout_s: 30
+    role: executor
+  verify_effect:
+    command: ["python3", "scripts/verify_effect.py"]
+    artifact: effect.json
+    timeout_s: 30
+  verify_func:
+    command: ["python3", "scripts/verify_func.py"]
+    artifact: func.json
+    timeout_s: 60
+  verify:
+    decision_only: true
+    role: verifier
+    artifact: verification.json
+  bench:
+    command: ["python3", "scripts/bench.py"]
+    artifact: bench.json
+    timeout_s: 90
+    long_running: true
+  gate_and_decide:
+    command: ["python3", "scripts/gate.py"]
+    artifact: verdict.json
+    timeout_s: 30
+  review:
+    decision_only: true
+    role: reviewer
+    artifact: review.json
+  digest:
+    command: ["python3", "scripts/digest.py"]
+    artifact: digest.json
+    timeout_s: 30

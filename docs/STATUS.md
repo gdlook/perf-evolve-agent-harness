@@ -10,6 +10,8 @@
 - [Workflow](../tests/test_orchestrator.py) and [loader](../tests/test_loader.py): ten-step mock, manifest loading, pause and resume, and separation of module commands from the framework.
 - [Memory and roles](../tests/test_phase2.py) and [plugin integration](../tests/test_phase456.py): retrieval modes, runtime selection, digest writes, gate decisions and human intervention.
 - [Tool tests](../tests/test_retry_tools_jobs.py): transient retries, unknown write results, output spill and background job events.
+- [Quant backtest module](../tests/test_quant_backtest.py): grid indicator cache/batch candidates, parity checks, replan on a low-value candidate, dataset drift blocking, paused resume, replay retrieval and digest idempotence.
+- [Quant real snapshot module](../tests/test_quant_real.py): real daily-bar snapshot ingestion, snapshot contract validation, full parity run, replan on a low-value candidate, tampered slice and manifest drift blocking.
 
 ## Delivery checklist
 
@@ -38,7 +40,7 @@ python -m unittest discover -s tests -v
 python -m framework --module modules/demo-service --run-dir runs/demo-service/status --dry-run
 ```
 
-The phase-one baseline is 47 passing tests, including 16 decision-loop cases. A successful [demo run](../modules/demo-service/README.md) commits twelve steps. The demo measures a local Python workload. Deployment, production traffic replay, external rollback and automatic repository merges are not exercised.
+The phase-one baseline is 58 passing tests, including 16 decision-loop cases, 7 cases for the [quant backtest module](../modules/quant-backtest/README.md) and 4 cases for the [quant real snapshot module](../modules/quant-real/README.md). A successful [demo run](../modules/demo-service/README.md) commits twelve steps. The demo measures a local Python workload. Deployment, production traffic replay, external rollback and automatic repository merges are not exercised.
 
 ## Historical snapshots
 

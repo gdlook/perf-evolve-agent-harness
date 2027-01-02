@@ -1,0 +1,33 @@
+name: quant-backtest
+code_root: .
+service: quant-backtest
+commands: commands.yaml
+slo: slo.yaml
+baseline: baseline.yaml
+steps:
+  - restore_env
+  - observe
+  - diagnose
+  - plan
+  - implement
+  - verify_effect
+  - verify_func
+  - verify
+  - bench
+  - gate_and_decide
+  - review
+  - digest
+decision_loop:
+  max_replans: 2
+  max_inspections: 1
+  probes: [profile_grid]
+  candidates:
+    cache: [16, 2]
+    batch: [6, 1]
+runtime:
+  planner: codex
+  executor: codex
+  diagnoser: claude
+  verifier: claude
+  reviewer: claude
+  logs: claude
